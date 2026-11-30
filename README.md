@@ -227,14 +227,14 @@ and validate only these complete-token grammars:
 
 ```
 skip_int:   -?(0|[1-9][0-9]*)
-skip_float: -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+skip_float: -?(0|[1-9][0-9]*)(\.[0-9]+)?
 ```
 
 They impose no digit-count, range, or precision limit. Leading zeros,
-whitespace, a leading `+`, incomplete fractions/exponents, NaN, and Infinity
+whitespace, a leading `+`, exponents, incomplete fractions, NaN, and Infinity
 are rejected. Unlike discarding the output of `int_try`, skipping does not
 perform representation checks. Integer summaries use `u16`, and float
-summaries use `u64`; they encode DFA transitions and combine by composition,
+summaries use `u32`; they encode DFA transitions and combine by composition,
 without numeric accumulation, powers, or overflow-check divisions.
 
 Use `J.Record.Fields {type t=()} J.skip_float` and `default=()` to share

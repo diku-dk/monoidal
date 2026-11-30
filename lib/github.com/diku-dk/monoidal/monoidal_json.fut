@@ -93,8 +93,8 @@ module type monoidal_json = {
 
   -- | Syntax-only JSON integers: -?(0|[1-9][0-9]*). No range/length bound.
   module skip_int : u8monoid with o=opt ()
-  -- | Syntax-only JSON numbers, including fractions and exponents.
-  -- Integers are accepted too. No range, precision, or length bound.
+  -- | Syntax-only decimal numbers: -?(0|[1-9][0-9]*)(\.[0-9]+)?.
+  -- No exponents. Integers are accepted too; no range, precision, or length bound.
   module skip_float : u8monoid with o=opt ()
 
   -- | Describe a field using its value type, parser, key, and default.
@@ -211,20 +211,19 @@ module monoidal_json = {
       case #none -> #none
   }
 
-  -- Transition monoid for the JSON-number DFA. States are start, minus,
-  -- zero, integer, dot, fraction, exponent, exponent-sign, exponent-digits;
-  -- 9 is an implicit absorbing dead state. Four images fit in u16 for
-  -- integers; nine fit in u64 for floats.
+  -- Transition monoid for the decimal DFA. States are start, minus,
+  -- zero, integer, dot, fraction; 6 is an implicit absorbing dead state.
+  -- Four four-bit images fit in u16 for integers; six fit in u32 for floats.
   -- A fragment stores its action on EVERY state, not just its initial state.
   local module SkipNumber (W:integral) (D:{val floating:bool}) = {
     type t = W.t
-    local def states : i64 = if D.floating then 9 else 4
+    local def states : i64 = if D.floating then 6 else 4
     type i = u8
     type o = opt ()
     local def at (x:t) (s:u8) : u8 =
       let shift=W.i64 (4*i64.u8 s)
-      in if i64.u8 s < states then u8.i64 (W.to_i64 W.((x >> shift) & i64 15)) else 9
-    def ne : t = W.u64 (if D.floating then 0x876543210 else 0x3210)
+      in if i64.u8 s < states then u8.i64 (W.to_i64 W.((x >> shift) & i64 15)) else 6
+    def ne : t = W.u64 (if D.floating then 0x543210 else 0x3210)
     def op (x:t) (y:t) : t =
       #[unroll] loop acc=W.i64 0 for j < states do
         let v=W.i64 (i64.u8 (at y (at x (u8.i64 j))))
@@ -233,18 +232,14 @@ module monoidal_json = {
     local def next (s:u8) (c:u8) : u8 =
       let digit = c >= '0' && c <= '9'
       let nonzero = c >= '1' && c <= '9'
-      let exp = D.floating && (c == 'e' || c == 'E')
       in match s
-      case 0 -> if c == '-' then 1 else if c == '0' then 2 else if nonzero then 3 else 9
-      case 1 -> if c == '0' then 2 else if nonzero then 3 else 9
-      case 2 -> if D.floating && c == '.' then 4 else if exp then 6 else 9
-      case 3 -> if digit then 3 else if D.floating && c == '.' then 4 else if exp then 6 else 9
-      case 4 -> if digit then 5 else 9
-      case 5 -> if digit then 5 else if exp then 6 else 9
-      case 6 -> if c == '+' || c == '-' then 7 else if digit then 8 else 9
-      case 7 -> if digit then 8 else 9
-      case 8 -> if digit then 8 else 9
-      case _ -> 9
+      case 0 -> if c == '-' then 1 else if c == '0' then 2 else if nonzero then 3 else 6
+      case 1 -> if c == '0' then 2 else if nonzero then 3 else 6
+      case 2 -> if D.floating && c == '.' then 4 else 6
+      case 3 -> if digit then 3 else if D.floating && c == '.' then 4 else 6
+      case 4 -> if digit then 5 else 6
+      case 5 -> if digit then 5 else 6
+      case _ -> 6
     def gen (c:i) : t =
       #[unroll] loop acc=W.i64 0 for j < states do
         let v=W.i64 (i64.u8 (next (u8.i64 j) c))
@@ -252,11 +247,11 @@ module monoidal_json = {
         in W.(acc | (v << shift))
     def obs (x:t) : o =
       let s = at x 0
-      in if s == 2 || s == 3 || (D.floating && (s == 5 || s == 8))
+      in if s == 2 || s == 3 || (D.floating && s == 5)
          then #some () else #none
   }
   module skip_int = SkipNumber u16 {def floating=false}
-  module skip_float = SkipNumber u64 {def floating=true}
+  module skip_float = SkipNumber u32 {def floating=true}
 
   -- | A field description: unquoted key constant, total value parser, default.
   module field (X:{type t}) (M:u8monoid with o=opt X.t)

@@ -53,8 +53,9 @@ entry main (xs:[]u8) = match query xs
  case #some v -> (true,v)
  case #none -> (false,0f64)
 -- ==
--- input { "[{\"id\":5,\"score\":2.5,\"aux01\":1e999999,\"aux02\":-3.5e-999999}]" } output { true 2.5f64 }
+-- input { "[{\"id\":5,\"score\":2.5,\"aux01\":1e999999,\"aux02\":-3.5e-999999}]" } output { false 0f64 }
 -- input { "[{\"id\":2,\"score\":2.5,\"aux02\":00}]" } output { false 0f64 }
 -- input { "[{\"id\":2,\"aux01\":1e}]" } output { false 0f64 }
 -- input { "[{\"aux02\":123,\"id\":5,\"score\":2},{\"aux01\":-1,\"score\":3,\"id\":5}]" } output { true 5f64 }
 -- input { "[]" } output { true 0f64 }
+-- input { "[{\"id\":5,\"score\":2.5,\"aux01\":123456789012345678901234567890,\"aux02\":-3.500000000000000000000000000001}]" } output { true 2.5f64 }

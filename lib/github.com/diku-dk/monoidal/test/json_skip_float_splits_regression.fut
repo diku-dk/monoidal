@@ -10,3 +10,4 @@ entry main = Float.splits
 -- input { "1e-" } output { true }
 -- input { "1e+2" } output { true }
 -- input { "1.2.3" } output { true }
+-- input { "-12.3456" } output { true }
