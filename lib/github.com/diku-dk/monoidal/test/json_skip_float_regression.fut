@@ -1,0 +1,40 @@
+import "json_skip_testing"
+entry main = Float.accept
+
+-- ==
+-- input { "0" } output { true }
+-- input { "-0" } output { true }
+-- input { "1" } output { true }
+-- input { "-123" } output { true }
+-- input { "1234567890123456789012345678901234567890" } output { true }
+-- input { "0.0" } output { true }
+-- input { "-0.25" } output { true }
+-- input { "12.34" } output { true }
+-- input { "1e2" } output { true }
+-- input { "1E+2" } output { true }
+-- input { "1e-2" } output { true }
+-- input { "-12.34E+56789" } output { true }
+-- input { "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999e999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" } output { true }
+-- input { "" } output { false }
+-- input { "-" } output { false }
+-- input { "+1" } output { false }
+-- input { "00" } output { false }
+-- input { "01" } output { false }
+-- input { "-01" } output { false }
+-- input { " 1" } output { false }
+-- input { "1 " } output { false }
+-- input { "1\n" } output { false }
+-- input { ".1" } output { false }
+-- input { "-.1" } output { false }
+-- input { "1." } output { false }
+-- input { "1e" } output { false }
+-- input { "1e+" } output { false }
+-- input { "1e-" } output { false }
+-- input { "1e2e3" } output { false }
+-- input { "1..2" } output { false }
+-- input { "NaN" } output { false }
+-- input { "Infinity" } output { false }
+-- input { "1_0" } output { false }
+-- input { "1,2" } output { false }
+-- input { "true" } output { false }
+-- input { "--1" } output { false }

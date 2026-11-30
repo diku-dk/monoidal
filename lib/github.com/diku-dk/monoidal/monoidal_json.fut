@@ -56,6 +56,8 @@ local module type record_schema = {
   val select : k -> Values.o -> opt update
   val contains : k -> bool
   val distinct : bool
+  -- | No configured key satisfies the supplied membership predicate.
+  val disjoint : (k -> bool) -> bool
 }
 
 -- | A record parser with its body parser available for nesting composition.
@@ -89,6 +91,12 @@ module type monoidal_json = {
   -- | Exactly true or false; #some false is distinct from failure.
   module bool : u8monoid with o=opt bool
 
+  -- | Syntax-only JSON integers: -?(0|[1-9][0-9]*). No range/length bound.
+  module skip_int : u8monoid with o=opt ()
+  -- | Syntax-only JSON numbers, including fractions and exponents.
+  -- Integers are accepted too. No range, precision, or length bound.
+  module skip_float : u8monoid with o=opt ()
+
   -- | Describe a field using its value type, parser, key, and default.
   module field : (X:{type t}) ->
     (u8monoid with o=opt X.t) ->
@@ -103,6 +111,19 @@ module type monoidal_json = {
     module Succ : (A:KeyValue with k=Key.t) ->
       (R:record_schema with k=Key.t) ->
       record_schema with k=Key.t with v=(A.v,R.v)
+    -- | Construct a group whose fields all share Val. Defaults and outputs
+    -- are nested tuples; adding a field does not add another parser state.
+    module Fields : (X:{type t}) -> (u8monoid with o=opt X.t) -> {
+      module Zero : record_schema with k=Key.t with v=() with Values.o=opt X.t
+      module Succ : {val key:Key.t val default:X.t} ->
+        (R:record_schema with k=Key.t with Values.o=opt X.t) ->
+        record_schema with k=Key.t with v=(X.t,R.v) with Values.o=opt X.t
+    }
+    -- | Prepend a whole group (or schema). Its output remains grouped.
+    -- Parser state is the product of G.Values and R.Values, once each.
+    module SuccMany : (G:record_schema with k=Key.t) ->
+      (R:record_schema with k=Key.t) ->
+      record_schema with k=Key.t with v=(G.v,R.v)
     -- | Parse a nonempty record. Keys may appear in any order; configured
     -- keys must have distinct hashes and powers (asserted, including collisions).
     -- Unknown keys with matching hash and power cannot be distinguished. Invalid values fail.
@@ -178,6 +199,53 @@ module monoidal_json = {
       case #none -> #none
   }
 
+  -- Transition monoid for the JSON-number DFA. States are start, minus,
+  -- zero, integer, dot, fraction, exponent, exponent-sign, exponent-digits;
+  -- 9 is an implicit absorbing dead state. Four images fit in u16 for
+  -- integers; nine fit in u64 for floats.
+  -- A fragment stores its action on EVERY state, not just its initial state.
+  local module SkipNumber (W:integral) (D:{val floating:bool}) = {
+    type t = W.t
+    local def states : i64 = if D.floating then 9 else 4
+    type i = u8
+    type o = opt ()
+    local def at (x:t) (s:u8) : u8 =
+      let shift=W.i64 (4*i64.u8 s)
+      in if i64.u8 s < states then u8.i64 (W.to_i64 W.((x >> shift) & i64 15)) else 9
+    def ne : t = W.u64 (if D.floating then 0x876543210 else 0x3210)
+    def op (x:t) (y:t) : t =
+      #[unroll] loop acc=W.i64 0 for j < states do
+        let v=W.i64 (i64.u8 (at y (at x (u8.i64 j))))
+        let shift=W.i64 (4*j)
+        in W.(acc | (v << shift))
+    local def next (s:u8) (c:u8) : u8 =
+      let digit = c >= '0' && c <= '9'
+      let nonzero = c >= '1' && c <= '9'
+      let exp = D.floating && (c == 'e' || c == 'E')
+      in match s
+      case 0 -> if c == '-' then 1 else if c == '0' then 2 else if nonzero then 3 else 9
+      case 1 -> if c == '0' then 2 else if nonzero then 3 else 9
+      case 2 -> if D.floating && c == '.' then 4 else if exp then 6 else 9
+      case 3 -> if digit then 3 else if D.floating && c == '.' then 4 else if exp then 6 else 9
+      case 4 -> if digit then 5 else 9
+      case 5 -> if digit then 5 else if exp then 6 else 9
+      case 6 -> if c == '+' || c == '-' then 7 else if digit then 8 else 9
+      case 7 -> if digit then 8 else 9
+      case 8 -> if digit then 8 else 9
+      case _ -> 9
+    def gen (c:i) : t =
+      #[unroll] loop acc=W.i64 0 for j < states do
+        let v=W.i64 (i64.u8 (next (u8.i64 j) c))
+        let shift=W.i64 (4*j)
+        in W.(acc | (v << shift))
+    def obs (x:t) : o =
+      let s = at x 0
+      in if s == 2 || s == 3 || (D.floating && (s == 5 || s == 8))
+         then #some () else #none
+  }
+  module skip_int = SkipNumber u16 {def floating=false}
+  module skip_float = SkipNumber u64 {def floating=true}
+
   -- | A field description: unquoted key constant, total value parser, default.
   module field (X:{type t}) (M:u8monoid with o=opt X.t)
                (D:{val key:Key.t val default:X.t}) = {
@@ -226,6 +294,7 @@ module monoidal_json = {
       def select (_:k) (_:Values.o) : opt update = #none
       def contains (_:k) = false
       def distinct = true
+      def disjoint (_:k -> bool) = true
     }
 
     module Succ (A:KeyValue with k=Key.t) (R:record_schema with k=Key.t) = {
@@ -248,6 +317,66 @@ module monoidal_json = {
           case #none -> #none
       def contains (key:k) = Key.equal key A.key || R.contains key
       def distinct = R.distinct && !R.contains A.key
+      def disjoint (contains:k -> bool) = !contains A.key && R.disjoint contains
+    }
+
+    module Fields (X:{type t}) (Val:u8monoid with o=opt X.t) = {
+      module Zero = {
+        type k = Key.t
+        type v = ()
+        type update = ()
+        module Values = Val
+        def empty = ()
+        def merge (_:update) (_:update) = ()
+        def finish (_:update) = ()
+        def select (_:k) (_:Values.o) : opt update = #none
+        def contains (_:k) = false
+        def distinct = true
+        def disjoint (_:k -> bool) = true
+      }
+      module Succ (A:{val key:Key.t val default:X.t})
+                  (R:record_schema with k=Key.t with Values.o=opt X.t) = {
+        type k = Key.t
+        type v = (X.t,R.v)
+        type update = (opt X.t,R.update)
+        -- Deliberately no product here: all keys use this one parser.
+        module Values = Val
+        def empty : update = (#none,R.empty)
+        def merge (x:update) (y:update) : update =
+          (match y.0 case #none -> x.0 case z -> z, R.merge x.1 y.1)
+        def finish (x:update) : v =
+          (match x.0 case #some a -> a case #none -> A.default, R.finish x.1)
+        def select (key:k) (value:Values.o) : opt update =
+          if Key.equal key A.key then match value
+            case #some a -> #some (#some a,R.empty)
+            case #none -> #none
+          else match R.select key value
+            case #some rest -> #some (#none,rest)
+            case #none -> #none
+        def contains (key:k) = Key.equal key A.key || R.contains key
+        def distinct = R.distinct && !R.contains A.key
+        def disjoint (contains:k -> bool) = !contains A.key && R.disjoint contains
+      }
+    }
+
+    module SuccMany (G:record_schema with k=Key.t) (R:record_schema with k=Key.t) = {
+      type k = Key.t
+      type v = (G.v,R.v)
+      type update = (G.update,R.update)
+      module Values = M.dup {type i=u8} (M.prod G.Values R.Values)
+      def empty : update = (G.empty,R.empty)
+      def merge (x:update) (y:update) : update = (G.merge x.0 y.0,R.merge x.1 y.1)
+      def finish (x:update) : v = (G.finish x.0,R.finish x.1)
+      def select (key:k) (values:Values.o) : opt update =
+        if G.contains key then match G.select key values.0
+          case #some a -> #some (a,R.empty)
+          case #none -> #none
+        else match R.select key values.1
+          case #some b -> #some (G.empty,b)
+          case #none -> #none
+      def contains (key:k) = G.contains key || R.contains key
+      def distinct = G.distinct && R.distinct && G.disjoint R.contains
+      def disjoint (contains:k -> bool) = G.disjoint contains && R.disjoint contains
     }
 
     module Make (R:record_schema with k=Key.t) = {
