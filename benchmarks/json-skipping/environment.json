@@ -1,0 +1,15 @@
+{
+  "date": "2026-11-30",
+  "host": "Apple M2 Max",
+  "ram_GiB": 32,
+  "power": "AC",
+  "os": "macOS 26.5.1",
+  "futhark": "0.29.1",
+  "executables": "x86_64 under Rosetta",
+  "library_commit": "6c17e39f790da7e0f407cb7277d7baadeb11694f",
+  "sleep_prevention": "caffeinate -i",
+  "library_sha256": {
+    "monoidal.fut": "c6b33b3118087c2d75828a98f81202accfb7f076d74bd4aa614d79caf07342ec",
+    "monoidal_json.fut": "85b9d6c3cb9a912d8a9d693945ec8a9665f69bfa138fcf510a437e7c50a29def"
+  }
+}

@@ -1,0 +1,14 @@
+/lib/
+/MLB/
+__pycache__/
+*.exe
+*.c
+*.in
+*-c
+*-multicore
+input.json
+runtime.txt
+*.log
+build-times.json
+results.json
+notes.txt
