@@ -24,9 +24,11 @@ checks and schema-key collision checks remain in force for every variant.
 No parser accepts arbitrary nested JSON in this experiment.
 
 Apple M2 Max, 32 GiB RAM, macOS 26.5.1, AC power, Futhark 0.29.1.
-Generated executables are x86-64 and run under Rosetta. This is a fresh
-comparison, including the baseline; do not mix its timings with older runs
-on battery power. Sleep prevention: caffeinate -i.
+Futhark and all generated executables are native ARM64. Binaries were built
+with -O3 -std=c99 -arch arm64 and their architecture verified with lipo.
+All ten generated C files are byte-identical to those in the Rosetta batch.
+Sleep prevention: caffeinate -i. Rosetta measurements below are the earlier
+same-day AC-powered batch, retained for comparison; all runs use 0.29.1.
 One warm-up and five measured fresh processes per variant/configuration,
 with deterministic shuffled variant order each round. No compilation or
 other test jobs overlap timing. Every large result is checked within 1e-4
@@ -37,11 +39,16 @@ across the five measured runs. SD is the sample standard deviation.
 Variant        Backend Query s +/- SD      Wall s +/- SD       Peak RSS MiB
 '''
 for x in rows:s+=f"{x['variant']:14} {x['config']:7} {x['kernel_mean']:.4f} +/- {x['kernel_sd']:.4f}  {x['wall_mean']:.4f} +/- {x['wall_sd']:.4f}  {x['peak_rss']/2**20:.1f}\n"
+old=json.loads((r/'results-rosetta.json').read_text())
+s+='\nNative ARM64 compared with the earlier Rosetta batch (query seconds):\nVariant        Backend Rosetta     ARM64       Speedup\n'
+for x in rows:
+ b=next(y for y in old if y['variant']==x['variant'] and y['config']==x['config'])
+ s+=f"{x['variant']:14} {x['config']:7} {b['kernel_mean']:10.4f} {x['kernel_mean']:10.4f} {b['kernel_mean']/x['kernel_mean']:7.2f}x\n"
 s+='''
 Reproduction, from this directory:
   smlpkg sync
   caffeinate -i python3 generate.py
-  caffeinate -i python3 build.py
+  caffeinate -i python3 build.py --arch arm64
   caffeinate -i python3 measure.py
   python3 report.py
 
