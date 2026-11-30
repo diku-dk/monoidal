@@ -201,6 +201,7 @@ the full JSON grammar.
 constructor adds a key and default without adding another parser state.
 `Record.SuccMany` inserts the group into a schema; the group's output is
 kept as a nested tuple. Existing single-field `Record.Succ` remains available.
+For example, inside the record module where `Id` and `Score` are defined:
 
 ```futhark
 module Int = M.int_try i64
