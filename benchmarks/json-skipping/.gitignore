@@ -12,3 +12,5 @@ runtime.txt
 build-times.json
 results.json
 notes.txt
+results-paired.json
+power-paired.json

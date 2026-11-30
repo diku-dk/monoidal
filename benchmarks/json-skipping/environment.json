@@ -2,7 +2,7 @@
   "date": "2026-11-30",
   "host": "Apple M2 Max",
   "ram_GiB": 32,
-  "power": "AC",
+  "power": "Battery",
   "os": "macOS 26.5.1",
   "futhark": "0.29.1",
   "executables": "native arm64",
@@ -14,7 +14,11 @@
   },
   "futhark_compiler": "/opt/homebrew/bin/futhark (arm64)",
   "CFLAGS": "-O3 -std=c99 -arch arm64",
-  "comparison_baseline": "results-rosetta.json",
+  "comparison_baseline": "Matched x86_64 samples in results-paired.json",
   "generated_c_identical_to_rosetta": true,
-  "latest_stable_checked": "https://github.com/diku-dk/futhark/releases/tag/v0.29.1"
+  "latest_stable_checked": "https://github.com/diku-dk/futhark/releases/tag/v0.29.1",
+  "measured_repetitions": 3,
+  "warmup_repetitions": 1,
+  "paired_order": "Seeded shuffled variants; architectures paired back-to-back in shuffled order",
+  "historical_AC_baseline": "results-rosetta.json"
 }

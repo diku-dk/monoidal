@@ -10,7 +10,6 @@ From this directory:
   caffeinate -i python3 generate.py
   caffeinate -i python3 build.py --arch arm64
   caffeinate -i python3 measure.py
-  python3 report.py
 
 Generation uses Standard ML compiled with MLKit and pinned sml-json/sml-random.
 The runner expects macOS (/usr/bin/time -l), uses one warm-up and five measured
@@ -26,3 +25,16 @@ benchmark: -O3 -std=c99 plus the selected architecture. The Futhark compiler
 itself may be either architecture, but the current run uses native ARM64
 Futhark 0.29.1. This was the latest stable release checked on 30 November 2026.
 results-rosetta.json preserves the earlier same-day AC-powered measurements.
+
+The updated report uses paired battery measurements (one warm-up and three
+measured runs) of native and Rosetta executables. Preserve the binaries from
+each architecture build in a separate directory, then run:
+  caffeinate -i python3 measure-paired.py --arm64-dir DIR --x86-dir DIR
+  python3 report.py
+
+The paired runner uses metadata.json for the common input, verifies binary
+architectures, checks all results, saves raw samples in results-paired.json,
+and logs power state. For the report, rename its power.json to power-paired.json.
+A timing consistency check rejects sleep-interrupted batches. caffeinate does
+not prevent lid-triggered sleep; leave the lid open. The historical AC-powered
+Rosetta results are preserved but not used for the paired speedup comparison.
