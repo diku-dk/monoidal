@@ -253,6 +253,14 @@ is not a general JSON-value skipper. Remaining value parsers still process
 fragments in parallel; the optimisation is avoiding an additional parser.
 Schema-collision checks also apply to skipped keys.
 
+To ignore every unconfigured key, use `Record.MakeSkipOthers Fields` in
+place of `Record.Make Fields`. Its `with_obs` and `body` interfaces are the
+same. Known fields retain their parsers, defaults, and duplicate behaviour;
+invalid known values still fail. Unknown fields produce the neutral update,
+without a default or result slot. The same permissive flat-value restrictions
+as `SuccSkip` apply, and keys must still follow the supported quoted-key syntax.
+See [json_skip_others_ex.fut](lib/github.com/diku-dk/monoidal/json_skip_others_ex.fut).
+
 Key parsing was already shared: `Record.Make` uses one `quoted_key` parser
 inside `delim_prod`, outside the field recursion. Chunk/enclosure summaries
 retain a fixed number of boundary copies, independent of field count.

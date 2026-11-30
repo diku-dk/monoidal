@@ -137,6 +137,13 @@ module type monoidal_json = {
        -- | Project successes from both parser views; preserve #none.
        module with_obs : (F:{type o val obs:R.v -> o}) ->
          record_parser with v=F.o}
+    -- | Like Make, but discard unknown fields without validating their values.
+    -- Known malformed fields still fail. No extra parser state or outputs.
+    -- The same flat-record/key syntax and schema-collision checks apply.
+    module MakeSkipOthers : (R:record_schema with k=Key.t) ->
+      {include record_parser with v=R.v
+       module with_obs : (F:{type o val obs:R.v -> o}) ->
+         record_parser with v=F.o}
   }
 
   -- | Parse a bracket-enclosed array and aggregate its records directly.
@@ -452,6 +459,15 @@ module monoidal_json = {
         module body = M.with_obs body Project
         open M.with_obs Complete Project
       }
+    }
+    module MakeSkipOthers (R:record_schema with k=Key.t) = {
+      local module WithFallback = {
+        open R
+        def select (key:k) (values:Values.o) : opt update =
+          -- A failed known parser is NOT an unknown key.
+          if R.contains key then R.select key values else #some R.empty
+      }
+      open Make WithFallback
     }
   }
 
