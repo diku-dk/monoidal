@@ -124,6 +124,11 @@ module type monoidal_json = {
     module SuccMany : (G:record_schema with k=Key.t) ->
       (R:record_schema with k=Key.t) ->
       record_schema with k=Key.t with v=(G.v,R.v)
+    -- | Recognise a key but discard its value without lexical validation.
+    -- Adds no value-parser state or result slot. Only the existing flat
+    -- record structure is checked; malformed and empty values may succeed.
+    module SuccSkip : {val key:Key.t} ->
+      (R:record_schema with k=Key.t) -> record_schema with k=Key.t with v=R.v
     -- | Parse a nonempty record. Keys may appear in any order; configured
     -- keys must have distinct hashes and powers (asserted, including collisions).
     -- Unknown keys with matching hash and power cannot be distinguished. Invalid values fail.
@@ -377,6 +382,21 @@ module monoidal_json = {
       def contains (key:k) = G.contains key || R.contains key
       def distinct = G.distinct && R.distinct && G.disjoint R.contains
       def disjoint (contains:k -> bool) = G.disjoint contains && R.disjoint contains
+    }
+
+    module SuccSkip (A:{val key:Key.t}) (R:record_schema with k=Key.t) = {
+      type k = Key.t
+      type v = R.v
+      type update = R.update
+      module Values = R.Values
+      def empty = R.empty
+      def merge = R.merge
+      def finish = R.finish
+      def select (key:k) (value:Values.o) : opt update =
+        if Key.equal key A.key then #some R.empty else R.select key value
+      def contains (key:k) = Key.equal key A.key || R.contains key
+      def distinct = R.distinct && !R.contains A.key
+      def disjoint (contains:k -> bool) = !contains A.key && R.disjoint contains
     }
 
     module Make (R:record_schema with k=Key.t) = {

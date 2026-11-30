@@ -243,6 +243,16 @@ including in records rejected by a subsequent query filter. See
 [json_skip_ex.fut](lib/github.com/diku-dk/monoidal/json_skip_ex.fut) for a
 complete ID/score query with two ignored numeric fields.
 
+For trusted flat values, `Record.SuccSkip {def key=J.Key.pack "aux01"} Rest`
+recognises a key but adds no value-parser state, result slot, or default.
+It returns the neutral update for that field. Unlike `skip_int`/`skip_float`,
+it accepts malformed and empty values. Existing record syntax still applies:
+commas/braces delimit fields/records, an extra colon is rejected, and quoted
+strings containing delimiters or nested containers are not supported. This
+is not a general JSON-value skipper. Remaining value parsers still process
+fragments in parallel; the optimisation is avoiding an additional parser.
+Schema-collision checks also apply to skipped keys.
+
 Key parsing was already shared: `Record.Make` uses one `quoted_key` parser
 inside `delim_prod`, outside the field recursion. Chunk/enclosure summaries
 retain a fixed number of boundary copies, independent of field count.
