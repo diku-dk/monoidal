@@ -1,0 +1,10 @@
+{
+  "input": "input.in",
+  "bytes": 100000016,
+  "records": 1220400,
+  "expected": 200054.45,
+  "variants": [
+    "succskip",
+    "skipothers"
+  ]
+}

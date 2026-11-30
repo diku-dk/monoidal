@@ -25,12 +25,12 @@ for arch,base in roots.items():
   for backend in ['c','multicore']:
    binary=base/f'{v}-{backend}'
    assert subprocess.check_output(['lipo','-archs',str(binary)],text=True).strip()==arch
-   cases=[('[{"id":5,"score":2.5,"aux01":12,"aux04":-13}]',True,2.5),('[{"id":2,"score":2.5,"aux01":bad}]',v=='succskip',0),('[{"id":2,"aux01":999999999999999999999999999999}]',v not in ['separate_int','shared_int'],0),('[{"id":2,"aux01":01}]',v not in ['separate_skip','shared_skip'],0)]
+   cases=[('[{"id":5,"score":2.5,"aux01":12,"aux04":-13}]',True,2.5),('[{"id":2,"score":2.5,"aux01":bad}]',v in ['succskip','skipothers'],0),('[{"id":2,"aux01":999999999999999999999999999999}]',v not in ['separate_int','shared_int'],0),('[{"id":2,"aux01":01}]',v not in ['separate_skip','shared_skip'],0)]
    for source,ok,value in cases:
     bs=source.encode();data=b'b\x02\x01  u8'+struct.pack('<q',len(bs))+bs
     p=subprocess.run([str(binary)],input=data,capture_output=True,check=True)
     out=p.stdout.decode().splitlines();assert out[0]==str(ok).lower() and float(out[1].removesuffix('f64'))==value,(arch,v,source,out)
-print('80 contract checks passed; all executable architectures verified.',flush=True)
+print('All contract checks passed; all executable architectures verified.',flush=True)
 for config in ['c','mc1','mc8']:
  timings={(a,v):[] for a in roots for v in variants}
  for repeat in range(4):

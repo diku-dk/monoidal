@@ -1,0 +1,37 @@
+MakeSkipOthers field scalability — 30 November 2026
+
+One unchanged native ARM64 MakeSkipOthers executable, configured only for
+id and score, run with the Futhark multicore backend and exactly 8 threads.
+Apple M2 Max, 32 GiB RAM, macOS 26.5.1, Futhark 0.29.1; battery power
+throughout. Library version 767eed2. No compilation or other test jobs
+concurrent with timing. Same existing approximately 100 MB datasets used
+for the earlier field-count experiment; unused fields aux01..aux04 have
+five-character keys and signed-integer values. The binary is not rebuilt
+or specialised to individual field counts.
+
+One warm-up and ten measured fresh processes per dataset, with field-count
+order shuffled each round. All 55 sums match the generator reference to
+within 1e-4. No sleep interruptions detected. SD is sample standard deviation.
+Query time uses Futhark -t; wall time includes process startup and input/output.
+Throughput uses decimal MB; RSS is maximum across measured processes.
+
+Fields  Bytes       Records    Query ms +/- SD   Wall ms +/- SD    MB/s   RSS MiB
+     2   100000006   4100043   148.54 +/- 2.43    190.25 +/- 3.33   673.2   192.83
+     3   100000006   2578778   146.68 +/- 2.24    187.74 +/- 3.29   681.7   192.84
+     4   100000008   1880913   148.62 +/- 2.95    190.25 +/- 2.42   672.8   192.84
+     5   100000038   1480322   147.19 +/- 2.29    188.58 +/- 2.63   679.4   192.83
+     6   100000016   1220400   148.36 +/- 2.86    189.85 +/- 3.60   674.0   192.83
+
+No material field-count sensitivity is visible in this range: the spread
+between means is about 1.3%, smaller than the per-case sample SD. Summary
+representation is unchanged because only the input changes. Fixed byte size
+means more fields per object implies fewer objects; this is a fixed-volume
+throughput experiment, not fixed-record-count scaling or a test of adding
+more configured fields to the schema.
+
+Reproduce:
+  caffeinate -i python3 measure.py --binary PATH/skipothers-multicore --inputs DIR
+DIR must contain the existing fields2.in through fields6.in and metadata.json
+from the field-count generator experiment. The benchmark source is ../skipothers.fut.
+Raw measurements are in results.json; environment.json records the binary
+hash and power readings. No library modifications were required.

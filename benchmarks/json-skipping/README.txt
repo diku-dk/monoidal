@@ -38,3 +38,10 @@ and logs power state. For the report, rename its power.json to power-paired.json
 A timing consistency check rejects sleep-interrupted batches. caffeinate does
 not prevent lid-triggered sleep; leave the lid open. The historical AC-powered
 Rosetta results are preserved but not used for the paired speedup comparison.
+
+Additional MakeSkipOthers measurements:
+- skipothers-comparison.txt compares MakeSkipOthers with SuccSkip on the
+  six-field input (native and Rosetta, C and multicore backends).
+- field-scalability/worker-comparison.txt compares the unchanged MakeSkipOthers
+  executable on 2–6 fields per object, with 2, 4, and 8 workers.
+Raw samples, power readings, and runners accompany both reports.

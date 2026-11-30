@@ -1,0 +1,58 @@
+{
+  "binary": "/private/tmp/json-skip-others-bench/arm64/skipothers-multicore",
+  "binary_sha256": "1fce08fb5f37dd4d1af86fb422a49b7ca384ad9df94b1931df494ea72ec27ad2",
+  "architecture": "arm64",
+  "threads": 4,
+  "warmups": 1,
+  "measured_repetitions": 10,
+  "power": [
+    {
+      "time": "2026-11-30T22:15:01+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:03+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:04+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:06+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:08+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:09+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:11+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:12+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:14+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:16+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:17+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    },
+    {
+      "time": "2026-11-30T22:15:19+0100",
+      "state": "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=22806627)\t91%; discharging; 11:46 remaining present: true"
+    }
+  ]
+}
