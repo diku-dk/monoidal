@@ -176,6 +176,7 @@ Section DirectParens.
   Theorem operation_correspondence x y :
     embed (parens_op x y) = Parens.parens_op (embed x) (embed y).
   Proof.
+    rewrite Parens.parens_op_reference.
     destruct x, y;
       cbv [parens_op combine_forms embed Parens.parens_op Parens.combine_forms
            close Parens.close raw_view]; cbn;

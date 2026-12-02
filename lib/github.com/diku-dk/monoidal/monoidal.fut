@@ -888,30 +888,64 @@ module monoidal = {
       case #B _ -> (-1,0,0)
     def close (x:M1.t) : M2.t = M2.gen (#Nested (M1.obs x))
     def combine_forms (x:t) (y:t) : t =
-      match (x,y)
-      case (#A (xi,xo), #A (yi,yo)) ->
-        #A (M1.op xi yi, M2.op xo yo)
-      case (#A (_,xo), #Closed yo) -> #Closed (M2.op xo yo)
-      case (#Closed xo, #A (_,yo)) -> #Closed (M2.op xo yo)
-      case (#Closed xo, #Closed yo) -> #Closed (M2.op xo yo)
-      case (#Closed xo, #L (yo,yi)) -> #L (M2.op xo yo, yi)
-      case (#R (xi,xo), #Closed yo) -> #R (xi, M2.op xo yo)
-      case (#A (_,xo), #L (yo,yi)) -> #L (M2.op xo yo, yi)
-      case (#L (xo,xi), #A (yi,_)) -> #L (xo, M1.op xi yi)
-      case (#A (xi,_), #R (yi,yo)) -> #R (M1.op xi yi, yo)
-      case (#R (xi,xo), #A (_,yo)) -> #R (xi, M2.op xo yo)
-      case (#A (xi,_), #B (yl,yo,yr)) -> #B (M1.op xi yl, yo, yr)
-      case (#B (xl,xo,xr), #A (yi,_)) -> #B (xl, xo, M1.op xr yi)
-      case (#L (xo,xi), #R (yi,yo)) ->
-        #Closed (M2.op xo (M2.op (close (M1.op xi yi)) yo))
-      case (#R (xi,xo), #L (yo,yi)) -> #B (xi, M2.op xo yo, yi)
-      case (#L (xo,xi), #B (yi,yo,yr)) ->
-        #L (M2.op xo (M2.op (close (M1.op xi yi)) yo), yr)
-      case (#B (xl,xo,xr), #R (yi,yo)) ->
-        #R (xl, M2.op xo (M2.op (close (M1.op xr yi)) yo))
-      case (#B (xl,xo,xr), #B (yl,yo,yr)) ->
-        #B (xl, M2.op xo (M2.op (close (M1.op xr yl)) yo), yr)
-      case _ -> #Fail
+      -- Select operands first, so large child operators are inlined once.
+      let inner_args : opt (M1.t,M1.t) = match (x,y)
+        case (#A (a,_),#A (b,_)) -> #some (a,b)
+        case (#L (_,a),#A (b,_)) -> #some (a,b)
+        case (#A (a,_),#R (b,_)) -> #some (a,b)
+        case (#A (a,_),#B (b,_,_)) -> #some (a,b)
+        case (#B (_,_,a),#A (b,_)) -> #some (a,b)
+        case (#L (_,a),#R (b,_)) -> #some (a,b)
+        case (#L (_,a),#B (b,_,_)) -> #some (a,b)
+        case (#B (_,_,a),#R (b,_)) -> #some (a,b)
+        case (#B (_,_,a),#B (b,_,_)) -> #some (a,b)
+        case _ -> #none
+      let inner=match inner_args
+        case #some (a,b) -> M1.op a b case #none -> M1.ne
+      let closing=match (x,y)
+        case (#L _,#R _) -> true case (#L _,#B _) -> true
+        case (#B _,#R _) -> true case (#B _,#B _) -> true
+        case _ -> false
+      let outer_args : opt (M2.t,M2.t) = match (x,y)
+        case (#A (_,a),#A (_,b)) -> #some (a,b)
+        case (#A (_,a),#Closed b) -> #some (a,b)
+        case (#Closed a,#A (_,b)) -> #some (a,b)
+        case (#Closed a,#Closed b) -> #some (a,b)
+        case (#Closed a,#L (b,_)) -> #some (a,b)
+        case (#R (_,a),#Closed b) -> #some (a,b)
+        case (#A (_,a),#L (b,_)) -> #some (a,b)
+        case (#R (_,a),#A (_,b)) -> #some (a,b)
+        case (#R (_,a),#L (b,_)) -> #some (a,b)
+        case (#L (a,_),#R (_,b)) -> #some (a,b)
+        case (#L (a,_),#B (_,b,_)) -> #some (a,b)
+        case (#B (_,a,_),#R (_,b)) -> #some (a,b)
+        case (#B (_,a,_),#B (_,b,_)) -> #some (a,b)
+        case _ -> #none
+      let outer=match outer_args
+        case #none -> M2.ne
+        case #some (a,b) ->
+          let middle=if closing then close inner else M2.ne
+          in loop acc=b for i < (if closing then 2 else 1) do
+            M2.op (if closing && i==0 then middle else a) acc
+      in match (x,y)
+        case (#A _,#A _) -> #A (inner,outer)
+        case (#A _,#Closed _) -> #Closed outer
+        case (#Closed _,#A _) -> #Closed outer
+        case (#Closed _,#Closed _) -> #Closed outer
+        case (#Closed _,#L (_,yi)) -> #L (outer,yi)
+        case (#R (xi,_),#Closed _) -> #R (xi,outer)
+        case (#A _,#L (_,yi)) -> #L (outer,yi)
+        case (#L (xo,_),#A _) -> #L (xo,inner)
+        case (#A _,#R (_,yo)) -> #R (inner,yo)
+        case (#R (xi,_),#A _) -> #R (xi,outer)
+        case (#A _,#B (_,yo,yr)) -> #B (inner,yo,yr)
+        case (#B (xl,xo,_),#A _) -> #B (xl,xo,inner)
+        case (#L _,#R _) -> #Closed outer
+        case (#R (xi,_),#L (_,yi)) -> #B (xi,outer,yi)
+        case (#L _,#B (_,_,yr)) -> #L (outer,yr)
+        case (#B (xl,_,_),#R _) -> #R (xl,outer)
+        case (#B (xl,_,_),#B (_,_,yr)) -> #B (xl,outer,yr)
+        case _ -> #Fail
     -- Constructor dispatch also propagates #Fail; no extra option tag.
     def op (x:t) (y:t) : t = combine_forms x y
     type i = del M1.i

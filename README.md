@@ -306,10 +306,28 @@ not parse a JSON array.
 Both object levels require nonempty records. Missing fields use their
 explicit defaults, duplicate fields keep the last valid value, and a malformed
 known field remains a failure even if followed by a valid duplicate. Unknown
-keys, extra object depth, arrays, string values, escapes, and whitespace are
-rejected, apart from the deliberately unvalidated primitive values of Skip.
+keys, extra object depth, escapes, and whitespace are rejected, apart from
+the deliberately unvalidated primitive values of Skip. The numeric example
+also rejects strings and arrays; the builder below extends these leaf types.
 Primitive parsers and view callbacks must be total: an unused interpretation
 may fail via `#none`, but must not assert while parsing fragments.
+
+The experimental `J.NestingArrays Shared Element` adds key-valued strings
+and coordinate pairs. Compilation remains substantial despite reducing the
+generated C considerably; see [the M5 compilation notes](docs/nested-json.txt).
+`Shared` can include `J.quoted_key`; `Element` provides `type v` and a total
+primitive byte parser returning `opt v`. Views receive
+`#Scalar Shared.o | #Pair (Element.v,Element.v) | #Invalid`. The pair's comma
+is hidden from the surrounding record parser. Arrays must contain exactly
+two primitive elements; nested arrays and objects inside arrays are rejected.
+`J.pair_array Element` provides the standalone pair parser.
+
+[json_coordinates_ex.fut](lib/github.com/diku-dk/monoidal/json_coordinates_ex.fut)
+shows a DMI Feature fragment with key-valued `type` strings and a coordinate
+pair. UUIDs, timestamps, escaped strings, and general JSON remain unsupported.
+`View.SkipOthers Fields {def valid ...}` and `Outer.SkipOthers` let a schema
+skip unknown leaves only after validation; known-field failures never fall
+back to skipping. Unknown nested objects remain rejected.
 
 Object depth counts the outer object as level one. The existing one-level
 `J.array_records` wrapper cannot wrap this depth-two parser. Fixed-length

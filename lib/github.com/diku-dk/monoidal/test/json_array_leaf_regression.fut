@@ -1,0 +1,31 @@
+import "json_array_leaf_testing"
+entry main=parse
+-- ==
+-- input { "{\"g\":{\"c\":[11,56],\"t\":\"Point\"}}" } output { true 11u64 56u64 true }
+-- input { "{\"extra\":[1,2],\"g\":{\"t\":\"Other\",\"c\":[3,4],\"skip\":\"ok\"}}" } output { true 3u64 4u64 false }
+-- input { "{\"g\":{\"c\":[1,2],\"c\":[3,4]}}" } output { true 3u64 4u64 false }
+-- input { "{\"g\":{\"c\":[]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,2,3]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,2]0}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":0[1,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,2][3,4]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[[1,2],3]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,{\"x\":2}]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,2}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":1,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"t\":\"Po,int\"}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"t\":\"Po:int\"}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"t\":\"Po\\nint\"}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"t\":\"bad-key\"}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,bad],\"c\":[3,4]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"skip\":[1]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"skip\":{\"x\":1}}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"skip\":\"bad-key\"}}" } output { false 0u64 0u64 false }
+-- input { "{\"extra\":{\"c\":[1,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"extra\":[1]}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"c\":[1,2]},\"extra\":\"bad-key\"}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":[1,2]}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"t\":[1,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"g\":{\"skip\":\"[1,2]\"}}" } output { false 0u64 0u64 false }

@@ -91,6 +91,7 @@ Parens_n.vo: Parens_n.v Monoid.vo Parens.vo PullArray.vo IndexedReplay.vo Delimi
 	rocq compile Parens_n.v
 
 clean:
+	rm -f json_array.glob json_array.vo json_array.vok json_array.vos .json_array.aux
 	rm -f json_nesting.glob json_nesting.vo json_nesting.vok json_nesting.vos .json_nesting.aux
 	rm -f enclosed.glob enclosed.vo enclosed.vok enclosed.vos .enclosed.aux
 	rm -f separated.glob separated.vo separated.vok separated.vos .separated.aux
@@ -134,3 +135,7 @@ separated.vo: separated.v Monoid.vo Parens.vo
 all: json_nesting.vo
 json_nesting.vo: json_nesting.v Monoid.vo prod.vo Parens.vo enclosed.vo
 	rocq compile json_nesting.v
+
+all: json_array.vo
+json_array.vo: json_array.v Monoid.vo
+	rocq compile json_array.v

@@ -39,6 +39,11 @@ json_succskip_*/json_skip_others_*: the distinct listed-key and unknown-key
 skipping policies. These share a fixture but retain separate compiler units.
 json_newline_*: newline-separated aggregation, filtering, failure propagation,
 and empty/blank/trailing-line and CRLF rejection.
+json_pair_array_*: exactly two primitive elements, syntax and arity failures.
+json_array_leaf_*: atomic pair values in nested records, key-valued strings,
+validated unknown-field skipping and malformed arrays/escapes. Boundary laws
+use json_array_law_testing.fut: one pair-valued inner field keeps compilation
+smaller while still exercising arrays inside objects at arbitrary splits.
 json_nested_*: shared inner views and depth-two object syntax, defaults,
 role-local failures, schema collisions, split consistency, and observed
 associativity/identity. json_nested_testing.fut uses scalar loops with reused
