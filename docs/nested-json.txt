@@ -1,0 +1,353 @@
+Nested JSON with shared parsers
+==============================
+Status: M1-M5 implemented and validated on branch codex/json-nesting.
+The implementation extends monoidal_json using the generic monoidal library.
+
+Scope
+-----
+Support one outer object layout and finitely many inner object layouts.
+Object depth is at most two, counting the outer object as depth one. The
+parent field key selects an inner layout. Keys may occur in multiple layouts
+with different meanings. Preserve arbitrary field order, explicit defaults,
+last-duplicate-wins updates, and failure on malformed selected fields.
+
+Primitive parsers are shared explicitly across fields and object views.
+Do not construct a general JSON tree or retain arbitrary input strings.
+Parsing failures use option types. A query's decision to discard a valid
+record must remain distinct from parsing failure.
+
+Supported leaves include numbers, naturals, booleans, key-valued quoted
+strings, and fixed-length primitive arrays of exactly two elements. General strings, escapes, variable-length bounded arrays,
+and arbitrary recursive JSON are outside the initial implementation.
+Timestamp and UUID parsers are optional subsequent scalar extensions.
+
+Object depth and container depth are different. Feature -> geometry ->
+coordinates has object depth two and container depth three. An enclosing
+array of Features adds another container level. Reject unsupported nesting
+explicitly; do not silently flatten it or ignore its delimiters.
+
+Initial example
+---------------
+{"id":5,"position":{"x":12.5,"y":3},"measurement":{"value":8.1,"quality":2}}
+
+Position and Measurement use the same numeric parser group, but distinct
+field interpretations. An example query selects id=5 and acceptable quality,
+then returns or aggregates measurement.value. The initial prototype must
+work with fragment boundaries inside keys, numbers, and inner objects.
+
+Target follow-on example
+------------------------
+This follow-on example is motivated by DMI meteorological observation data:
+https://opendataapi.dmi.dk/v2/metObs/bulk/2026/
+
+The motivating Feature layout has outer type/id, inner geometry and
+properties, and a fixed coordinate pair. Key-valued strings cover Feature,
+Point, precip_past1min, and station identifiers such as 06079. The existing
+quoted_key grammar admits those values; it does not admit UUID or timestamp
+punctuation. Do not claim support for the complete motivating input until
+UUID/timestamp values can be parsed or safely skipped and coordinate arrays
+are structurally handled. Reusing the current unchecked flat-value skipper
+alone is insufficient for a nested object or a delimiter-containing string.
+
+Architecture
+------------
+Separate three concerns:
+
+1. Shared field parsing. One key parser and one value parser per explicitly
+   selected parser group produce a completed field's interpretations.
+2. Object views. Each layout selects fields, validates their interpretation,
+   accumulates updates, and applies defaults/projections at completion.
+3. Nesting. A completed inner object is injected as one typed value into the
+   outer field parser; its internal commas and colons cannot split the parent.
+
+A parallel fragment may lack both its opening brace and its parent key.
+Retain enough information for each possible inner view until the parent key
+selects a view. A first representation is a product of optional updates:
+
+  (opt Position.update, opt Measurement.update)
+
+These are record-update summaries, not independent byte parsers for each
+view. Parse a key and the shared primitive candidates before dispatching to
+views. A failed candidate is not a global failure when another interpretation
+is selected. Within a selected view, failures are sticky: a malformed field
+cannot be repaired by a later duplicate. Defaults are applied at object
+completion, not to individual fragments. Missing fields and invalid fields
+must remain distinguishable in the update representation.
+
+Structural validity is separate from view-specific validity. Known malformed
+fields must not become unknown fields through fallback. A field ignored by a
+view follows that view's explicit skip policy. Check key collisions within
+each dispatch domain; reusing the same key across different views is legal.
+Retain the existing documented possibility of runtime hash aliasing.
+
+First investigate the existing objects/parens, enclosed, delim_prod, chunk,
+and separated combinators. Extract only the reusable record-body layer needed
+to expose typed nested values. Do not add a sequential depth-annotation pass
+or assume that a map over bytes knows the enclosing context.
+
+Sharing across views does not eliminate boundary summaries required by
+nesting. The prototype may keep distinct inner and outer summaries. Inspect
+and report these copies separately from avoidable per-view parser copies.
+Do not promise a homogeneous representation until the prototype supports it.
+
+Programmer interface (design constraints, not final signatures)
+-------------------------------------------------------------
+Keep Record.Zero, Succ, Fields, SuccMany, Make, and with_obs familiar.
+The programmer declares shared parser groups, builds inner views, and binds
+an inner view to a key in the outer layout. A nested-field combinator should
+express this binding without explicit role numbers or depth counters.
+Views may project to small values or predicates instead of retaining strings.
+
+Ordinary monoid/opt outputs alone do not describe the structural information
+needed to embed an object. Specify the internal value/body interface before
+committing to public signatures. Existing flat record programs should retain
+their behavior. The nested builder is separate from Record.Make: Nesting supplies shared
+views and an Outer builder, while the flat Record API remains unchanged.
+
+Milestones and acceptance criteria
+----------------------------------
+[x] M1. Factor the flat record-body implementation.
+    Separate field parsing from update selection/merge/finish. Keep the public
+    flat API unchanged. Existing JSON regressions must pass on C and multicore.
+    Avoid unnecessary representation or compilation-cost changes.
+
+[x] M2. Share parsing across inner object views.
+    Prototype two views with overlapping keys and one numeric parser group.
+    Test per-view defaults, duplicates, ignored/unknown fields, and a field
+    valid in one view but invalid in the other. Inspect the generated summary
+    representation to demonstrate sharing, rather than relying on source
+    module aliases. State the update-monoid laws and start their Rocq proofs.
+
+[x] M3. Compose depth-two numeric objects.
+    Implement the initial example using existing monoidal nesting machinery
+    where possible. Parent keys select inner views; inner delimiters never
+    split outer fields. Reject a third object level, mismatched braces,
+    missing separators, and trailing data. Cover valid and invalid fragments
+    at every split of short examples, and three-fragment associativity cases.
+    Establish the invariant needed to apply the existing nesting proofs.
+
+[x] M4. Settle the public layout/query API.
+    Provide shared groups, views, nested fields, defaults, and with_obs through
+    module composition. Add a concise example with filtering and aggregation.
+    Preserve existing flat examples. Document which state is shared and which
+    boundary state is inherently retained. No user-supplied role identifiers.
+
+[x] M5. Add key-valued strings and fixed-length primitive arrays.
+    Reuse the abstract Key representation and supported quoted-key syntax.
+    Start with exactly two numbers: enclosed brackets around a delim_prod
+    using comma. Keep bracketed results atomic to the enclosing record.
+    Test wrong arity, empty/malformed elements, extra separators, and misplaced
+    brackets. Define structural skip behavior for supported unknown values;
+    reject unsupported escapes or nesting instead of misreading delimiters.
+    General string storage and variable-length bounded arrays remain deferred.
+
+[ ] M6. Evaluate performance and compilation costs.
+    Inspect summary size and measure compilation time, compiler memory, query
+    throughput, and runtime memory for shared versus separate views, field
+    counts, and worker counts. Include default optimised builds and assess
+    remaining long-compilation cases. Keep all benchmark code, datasets, and
+    raw results outside the tracked repository. Report hardware, architecture,
+    power state, and correctness validation alongside measurements.
+
+[ ] M7. Complete the composition proofs.
+    Finish the Rocq development for RecordBody and the full nesting/array
+    composition, reusing existing generic-combinator and update-summary laws.
+    Establish that the composed operators are monoids when their arguments
+    satisfy the required laws. Separately establish recognition/query
+    correctness. Document the consistency invariants and remaining proof
+    obligations explicitly.
+
+Follow-up milestones (outside the initial nesting scope)
+-------------------------------------------------------
+[ ] F1. Variable-length bounded arrays (up to N elements).
+    Add a fixed-capacity collector with length and absorbing overflow failure.
+    Prove its merge laws, including over-capacity inputs. Decide padding and
+    empty-array semantics. Compose it with array syntax separately from the
+    fixed-length pair parser; no dynamic JSON tree allocation.
+
+[ ] F2. Specialised timestamp and UUID scalar parsers.
+    Specify accepted syntax and output representation first. Prefer fixed-size
+    values or query predicates. Share these parsers through the same groups.
+    General escaped strings and arbitrary recursive containers are separate
+    design decisions, not implied by this milestone.
+
+Validation discipline
+---------------------
+Keep small explicit regression cases for structural boundaries, malformed
+known values, role selection, duplicates, and defaults. Use bounded property
+checks with an independent sequential oracle where useful. Keep heavy parser
+instances in separate compilation units and test entry points at file ends.
+A reduction law that only compares final observations is not a substitute for
+a proof of summary associativity on the stated consistent carrier.
+
+Implementation notes (M1-M4)
+---------------------------
+The shared RecordBody helper accepts a token adapter, key parser, value parser,
+and update operations. Flat Record.Make uses byte tokens unchanged. Nesting
+uses a single shared primitive bundle and products of independent view updates.
+Outer.Scalar selects a primitive interpretation; Outer.Nested selects the
+completed inner view through a typed callback. Objects are atomic tokens:
+object/primitive adjacency and two adjacent objects cannot form one value.
+
+The public API is J.Nesting Shared, N.View.{Zero,Succ,Skip,with_obs},
+N.Views.{Single,Pair}, and N.Outer Inner with {Zero,Scalar,Nested,Make}.
+Examples are json_nested_ex.fut and json_nested_query.fut. The latter uses
+newline-separated records via J.newline_records to demonstrate filtering and
+aggregation; wrapping
+these parsers in the old one-level array_records is not supported.
+
+Expanded-type inspection with Futhark 0.29.1 compared the same outer layout
+with one versus two inner views. The exported summary signature grew from
+11,326 to 12,281 characters, but both contained 60 syntactic occurrences of
+the decimal payload and 60 of the key payload across the expanded sum cases.
+These are type-expression occurrence counts, NOT physical storage counts.
+The extra view contributes update/result fields, not another primitive/key
+parser. Nested/chunk boundary copies remain. No throughput claim is made.
+
+proof/json_nesting.v proves update/view/atomic-summary laws and the conditional
+depth-two wrapper law. Rocq reports the checked theorems closed under the
+global context. Full RecordBody recognition/correctness remains in M7.
+
+Check off milestones only when their implementation and acceptance checks
+are complete.
+
+Composition invariant
+---------------------
+Each view accumulates last-present field updates without applying defaults;
+its surrounding option is an absorbing failure. Pair keeps these failures
+independent. The outer primitive/object summary has a distinct empty case,
+allows concatenation only between primitive summaries, and rejects adjacent
+nonempty values involving an object. Thus an observed inner object enters
+exactly once as a typed nested token; it cannot supply an outer separator or
+continue an outer key. The existing objects/parens carrier enforces the one
+inner level, and enclosed owns the outer braces. All primitive observations
+and view callbacks must be total, including unselected interpretations.
+The wrapper theorem assumes monoid laws for the two record bodies; the new
+update and atomic-value laws establish their new algebraic ingredients.
+Completing the RecordBody composition proof is explicitly retained in M7.
+
+Validation and compilation
+--------------------------
+The M1 refactoring passed 58 existing JSON/key/record/example C tests and
+26 existing JSON/example multicore tests. The nine new nested regression and
+example files pass on both backends. Rocq compiles json_nesting.v without
+admissions. Boundary tests use scalar loops and reuse operator calls: an
+initial arrays-of-summaries harness triggered a Futhark 0.29.1 multicore
+compiler failure, while the checked-in harness compiles successfully.
+
+Compilation remains expensive for the larger nested parsers, especially the
+multicore aggregation example (over ten minutes in the C compiler). This is
+functional validation, not a claim that the prototype meets our short-test
+compilation target or has competitive throughput. M6 must address compilation
+and representation costs before expanding the test matrix or benchmarking.
+
+M5 interface and restrictions
+-----------------------------
+J.quoted_key is also the key-valued string parser: observe an abstract Key.t
+and compare it with Key.equal/Key.pack. No second string representation is
+needed. It accepts nonempty ASCII alphanumeric/underscore strings only.
+UUIDs, timestamps, escapes, punctuation and whitespace remain unsupported.
+
+J.pair_array Element parses exactly two primitive values inside brackets.
+Element supplies type v and a total byte monoid with output opt v. Its body
+is a homogeneous specialisation of delim_prod: one Element summary before
+the comma, and two afterwards. enclosed owns the brackets. There is no variable capacity,
+empty-array case, recursive array support, or per-element dynamic storage.
+
+J.NestingArrays Shared Element exposes the same View/Views/Outer builders as
+J.Nesting, with a leaf observation of:
+
+  #Scalar Shared.o | #Pair (Element.v,Element.v) | #Invalid
+
+Shared can still be a product of primitive parsers, including quoted_key.
+A two-state record-body transducer distinguishes outside/inside brackets.
+For each possible starting state it retains either failure or an ending
+state and a field summary. Composition selects the second fragment's path
+using the first fragment's ending state, then combines their field summaries.
+Commas and colons inside brackets are ordinary value bytes; outside, they
+remain field syntax. A shared pair parser validates the complete value.
+Malformed, unbalanced, nested, or adjacent arrays fail before field dispatch,
+even for ignored fields. Object tokens cannot occur inside a primitive array. Both
+outer and inner records can contain pair-valued fields. Adding views does
+not duplicate either the shared scalar parser or the shared element parser.
+The scalar-only Nesting builder uses the original body adapter and does not
+carry array state. Both builders share their view/update helpers. Their nesting assembly is
+currently written directly in each builder: factoring it through another
+functor triggered a Futhark 0.29.1 type-substitution failure. The small
+standalone reproducer and a working comparison are in compiler-repros/.
+
+View.SkipOthers Fields {def valid ...} discards unknown leaves only when the
+predicate accepts the shared observation. Outer.SkipOthers provides the same
+policy outside, rejecting unknown objects. Known keys always use Fields.select;
+a malformed known value is never retried as an unknown field. To skip supported
+strings and pairs, accept #Scalar (#some _) and #Pair _, and reject all others.
+A broader Shared bundle can validate additional primitive kinds. These are
+validated skip policies; the older explicit View.Skip remains an unchecked
+primitive skipper and should not be used to claim lexical validation.
+
+json_coordinates_ex.fut demonstrates a DMI Feature fragment with type,
+geometry.type and geometry.coordinates, projecting to a Futhark record.
+It deliberately omits UUID/timestamp fields and properties. This is not yet
+a parser for the full motivating DMI input. newline_records can aggregate
+these complete single-line records without inspecting their internal commas.
+
+M5 compilation investigation (2 December 2026)
+----------------------------------------------
+The first composition nested a heterogeneous parens around each complete
+record body to hide array commas. This replicated key/value/update summaries
+inside both object interpretations. parens.combine_forms then repeated large
+child operators in its case table: nine M1.op call sites and seventeen M2.op
+call sites. Inlining these nested compositions generated 173,903,000 bytes
+of C (165.85 MiB) for json_array_leaf_regression.fut. An initial split-harness
+build was stopped after nearly an hour at roughly 17 GB resident memory.
+
+The current composition makes three changes without changing the public API:
+- Replace the array parentheses layer by the two-state delimiter transducer.
+- Share the element parser before the comma in the homogeneous pair body.
+- Dispatch operands before applying parens' child operators. There is one
+  call site for each child op; a one/two-step loop preserves the original
+  right-associated outer operation order. No noinline annotation is used.
+
+For the same acceptance parser, generated sequential C is 6,962,964 bytes
+(6.64 MiB): a 96.0% reduction. Its compile completed in 104 seconds. The
+multicore build completed in 109 seconds with 1,610,301,440 bytes (1.50 GiB)
+peak compiler RSS. Measurements use ARM64 Futhark 0.29.1 on the development
+Mac, with CFLAGS='-O0 -std=c99' for functional validation. These are compiler
+measurements, not query throughput or default -O3 compilation measurements.
+The original peak-memory sample was for a different harness and is not a
+like-for-like memory benchmark. All generated artifacts remain outside Git.
+
+The expanded summary type text shrank from 126,764 to 33,612 characters.
+These are syntactic type-expression sizes, not physical summary storage sizes.
+The remaining compilation cost is still substantial; this does not meet the
+short-compilation target. The split/law fixture now keeps only a pair-valued
+inner field, while the separate acceptance fixture retains strings and skips.
+
+proof/json_array.v proves associativity and identities for the transducer
+and homogeneous pair summary. Parens.v proves the shared-call implementation
+equal to the original case table, including malformed forms, without requiring
+monoid laws for that equality. The complete Rocq development rebuilds; the new
+theorems are closed under the global context. Composition and recognition correctness remain in M7; runtime performance
+evaluation remains in M6.
+
+compiler-repros/nested_functor_argument.fut retains the separate 17-line
+standalone Futhark 0.29.1 compiler failure and explicit-binding workaround.
+The library avoids that form and unnecessary result ascriptions.
+
+Validation after simplification
+-------------------------------
+All 131 C test files pass across the full run and targeted reruns. The initial
+bounded run stopped the oversized law/split harnesses and the coordinate
+example at 180 seconds; the smaller harnesses pass, and the coordinate example
+passes with a 300-second bound. The temporary full-suite copy also initially
+omitted ex.txt; restoring it made monoidal_ex pass. Seven targeted multicore
+files pass after the corresponding reruns. The complete Rocq development
+builds, including dependents of the changed parens operator.
+
+The compact split fixture compiles in 58 seconds on C and 64 on multicore;
+the law fixture shares one dynamic-loop op call site and compiles in about
+84 seconds on either backend. The floating-point coordinate example takes
+206 seconds on C (1.78 GiB peak compiler RSS) and 212 on multicore (1.94 GiB).
+All of these functional builds use -O0 for the generated C. No runtime-speed
+claim follows from the compiler measurements. Short compilation and default
+optimised-build measurements remain work for M6.

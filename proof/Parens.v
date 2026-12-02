@@ -230,11 +230,80 @@ Section DirectParens.
     | _, _ => Failure
     end.
 
+  Definition outer_fold (a b middle:m_summary M2) (closing:bool) :=
+    fold_left (fun acc i =>
+      m_op M2 (if andb closing (Nat.eqb i 0) then middle else a) acc)
+      (seq 0 (if closing then 2 else 1)) b.
+
+  Lemma outer_fold_unrolled a b middle closing :
+    outer_fold a b middle closing =
+      if closing then m_op M2 a (m_op M2 middle b) else m_op M2 a b.
+  Proof. destruct closing; reflexivity. Qed.
+
+  (** Futhark implementation: dispatch operands before invoking child ops.
+      The outer fold is right-associated, just as in combine_forms. *)
+  Definition combine_forms_shared (x y:ParensForm) : ParensForm :=
+    let inner_args := match x,y with
+      | A a _,A b _ | L _ a,A b _ | A a _,R b _
+      | A a _,B b _ _ | B _ _ a,A b _ | L _ a,R b _
+      | L _ a,B b _ _ | B _ _ a,R b _ | B _ _ a,B b _ _ => Some (a,b)
+      | _,_ => None end in
+    let inner := match inner_args with
+      | Some (a,b) => m_op M1 a b | None => m_ne M1 end in
+    let closing := match x,y with
+      | L _ _,R _ _ | L _ _,B _ _ _
+      | B _ _ _,R _ _ | B _ _ _,B _ _ _ => true
+      | _,_ => false end in
+    let outer_args := match x,y with
+      | A _ a,A _ b | A _ a,Closed b | Closed a,A _ b
+      | Closed a,Closed b | Closed a,L b _ | R _ a,Closed b
+      | A _ a,L b _ | R _ a,A _ b | R _ a,L b _
+      | L a _,R _ b | L a _,B _ b _
+      | B _ a _,R _ b | B _ a _,B _ b _ => Some (a,b)
+      | _,_ => None end in
+    let outer := match outer_args with
+      | None => Some (m_ne M2)
+      | Some (a,b) =>
+          if closing then match close inner with
+            | Some middle => Some (outer_fold a b middle true)
+            | None => None end
+          else Some (outer_fold a b (m_ne M2) false)
+      end in
+    match outer with None => Failure | Some outer =>
+      match x,y with
+      | A _ _,A _ _ => A inner outer
+      | A _ _,Closed _ | Closed _,A _ _ | Closed _,Closed _ => Closed outer
+      | Closed _,L _ yi | A _ _,L _ yi => L outer yi
+      | R xi _,Closed _ | R xi _,A _ _ => R xi outer
+      | L xo _,A _ _ => L xo inner
+      | A _ _,R _ yo => R inner yo
+      | A _ _,B _ yo yr => B inner yo yr
+      | B xl xo _,A _ _ => B xl xo inner
+      | L _ _,R _ _ => Closed outer
+      | R xi _,L _ yi => B xi outer yi
+      | L _ _,B _ _ yr => L outer yr
+      | B xl _ _,R _ _ => R xl outer
+      | B xl _ _,B _ _ yr => B xl outer yr
+      | _,_ => Failure
+      end
+    end.
+
+  Theorem combine_forms_shared_equivalent x y :
+    combine_forms_shared x y = combine_forms x y.
+  Proof.
+    destruct x,y; cbv [combine_forms_shared combine_forms outer_fold]; cbn; try reflexivity;
+      match goal with |- context [close ?s] => destruct (close s) end;
+      reflexivity.
+  Qed.
+
   Definition parens_ne : ParensForm :=
     A (m_ne M1) (m_ne M2).
 
   Definition parens_op (x y : ParensForm) : ParensForm :=
-    combine_forms x y.
+    combine_forms_shared x y.
+
+  Lemma parens_op_reference x y : parens_op x y = combine_forms x y.
+  Proof. apply combine_forms_shared_equivalent. Qed.
 
   (** Constructor dispatch handles invalid shapes and the absorbing failure
       constructor directly, without an option wrapper or depth arithmetic. *)
@@ -251,7 +320,7 @@ Section DirectParens.
     parens_op x y =
     (if supported (depth_op (form_depth x) (form_depth y))
      then combine_forms x y else Failure).
-  Proof. symmetry; apply combine_forms_depth_guard_redundant. Qed.
+  Proof. rewrite parens_op_reference. symmetry; apply combine_forms_depth_guard_redundant. Qed.
 
   Lemma parens_op_failure_left x : parens_op Failure x = Failure.
   Proof. destruct x; reflexivity. Qed.
@@ -264,7 +333,7 @@ Section DirectParens.
     IsMonoid M1 -> IsMonoid M2 -> forall x, parens_op parens_ne x = x.
   Proof.
     intros [_ [H1 _]] [_ [H2 _]] [|a b|a|a b|a b|a b c];
-      cbn [parens_op parens_ne combine_forms];
+      rewrite parens_op_reference; cbn [parens_ne combine_forms];
       rewrite ?H1, ?H2; reflexivity.
   Qed.
 
@@ -272,7 +341,7 @@ Section DirectParens.
     IsMonoid M1 -> IsMonoid M2 -> forall x, parens_op x parens_ne = x.
   Proof.
     intros [_ [_ H1]] [_ [_ H2]] [|a b|a|a b|a b|a b c];
-      cbn [parens_op parens_ne combine_forms];
+      rewrite parens_op_reference; cbn [parens_ne combine_forms];
       rewrite ?H1, ?H2; reflexivity.
   Qed.
 
@@ -281,6 +350,7 @@ Section DirectParens.
     parens_op (parens_op x y) z = parens_op x (parens_op y z).
   Proof.
     intros [H1 _] [H2 _] x y z;
+      repeat rewrite parens_op_reference;
       destruct x; destruct y; destruct z;
       cbv [parens_op combine_forms]; cbn;
       rewrite ?H1;

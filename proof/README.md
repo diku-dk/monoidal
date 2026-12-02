@@ -255,3 +255,31 @@ rocq compile ParensRegions.v
 rocq compile ParensTuple.v
 rocq compile ParensTupleProof.v
 ```
+
+## Shared-parser JSON nesting
+
+`json_nesting.v` establishes the new summary-algebra building blocks:
+last-present field updates, sticky per-view failure, products of independent
+views, and atomic primitive-or-object values. It also reuses the direct
+`Parens.v` and `enclosed.v` theorems to prove the depth-two wrapper conditional
+on lawful inner and outer body monoids. No new axioms or admissions are used.
+
+Defaults/projections are observations; a missing field is distinct from a
+failed view. A view's failed interpretation is an option-valued result, so it
+does not invalidate other views. This is intentionally separate from a
+proof of lexical correctness or of the complete Futhark RecordBody pipeline.
+Those remaining composition/correctness obligations belong to milestone M7.
+
+Build this part with `make -C proof json_nesting.vo`.
+
+The M5 array implementation now uses a two-state delimiter transducer instead
+of wrapping each record body in another heterogeneous `parens`. `json_array.v`
+proves associativity and both identities for its partial transition summaries,
+assuming the underlying field-summary laws. It also proves the corresponding
+laws for the homogeneous pair body and equivalence of its shared-call operator.
+These are algebraic results, not a complete JSON recognition proof.
+
+`Parens.v` retains `combine_forms` as a reference and defines `parens_op` through
+`combine_forms_shared`. Their equivalence holds without monoid-law assumptions;
+the shared implementation preserves the original operation order. `outer_fold`
+models the one/two-step loop used to keep a single outer-operator call site.
