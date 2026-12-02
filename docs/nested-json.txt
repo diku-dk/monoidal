@@ -1,0 +1,176 @@
+Nested JSON with shared parsers
+==============================
+Status: design and implementation plan; no nested-record API is implemented
+by this document. Extend monoidal_json using the generic monoidal library.
+
+Scope
+-----
+Support one outer object layout and finitely many inner object layouts.
+Object depth is at most two, counting the outer object as depth one. The
+parent field key selects an inner layout. Keys may occur in multiple layouts
+with different meanings. Preserve arbitrary field order, explicit defaults,
+last-duplicate-wins updates, and failure on malformed selected fields.
+
+Primitive parsers are shared explicitly across fields and object views.
+Do not construct a general JSON tree or retain arbitrary input strings.
+Parsing failures use option types. A query's decision to discard a valid
+record must remain distinct from parsing failure.
+
+Initial leaves: numbers, naturals, and booleans. Later in this PR's plan:
+key-valued quoted strings and fixed-length primitive arrays, initially a
+numeric pair. General strings, escapes, variable-length bounded arrays,
+and arbitrary recursive JSON are outside the initial implementation.
+Timestamp and UUID parsers are optional subsequent scalar extensions.
+
+Object depth and container depth are different. Feature -> geometry ->
+coordinates has object depth two and container depth three. An enclosing
+array of Features adds another container level. Reject unsupported nesting
+explicitly; do not silently flatten it or ignore its delimiters.
+
+Initial example
+---------------
+{"id":5,"position":{"x":12.5,"y":3},"measurement":{"value":8.1,"quality":2}}
+
+Position and Measurement use the same numeric parser group, but distinct
+field interpretations. An example query selects id=5 and acceptable quality,
+then returns or aggregates measurement.value. The initial prototype must
+work with fragment boundaries inside keys, numbers, and inner objects.
+
+Target follow-on example
+------------------------
+The motivating Feature layout has outer type/id, inner geometry and
+properties, and a fixed coordinate pair. Key-valued strings cover Feature,
+Point, precip_past1min, and station identifiers such as 06079. The existing
+quoted_key grammar admits those values; it does not admit UUID or timestamp
+punctuation. Do not claim support for the complete motivating input until
+UUID/timestamp values can be parsed or safely skipped and coordinate arrays
+are structurally handled. Reusing the current unchecked flat-value skipper
+alone is insufficient for a nested object or a delimiter-containing string.
+
+Architecture
+------------
+Separate three concerns:
+
+1. Shared field parsing. One key parser and one value parser per explicitly
+   selected parser group produce a completed field's interpretations.
+2. Object views. Each layout selects fields, validates their interpretation,
+   accumulates updates, and applies defaults/projections at completion.
+3. Nesting. A completed inner object is injected as one typed value into the
+   outer field parser; its internal commas and colons cannot split the parent.
+
+A parallel fragment may lack both its opening brace and its parent key.
+Retain enough information for each possible inner view until the parent key
+selects a view. A first representation is a product of optional updates:
+
+  (opt Position.update, opt Measurement.update)
+
+These are record-update summaries, not independent byte parsers for each
+view. Parse a key and the shared primitive candidates before dispatching to
+views. A failed candidate is not a global failure when another interpretation
+is selected. Within a selected view, failures are sticky: a malformed field
+cannot be repaired by a later duplicate. Defaults are applied at object
+completion, not to individual fragments. Missing fields and invalid fields
+must remain distinguishable in the update representation.
+
+Structural validity is separate from view-specific validity. Known malformed
+fields must not become unknown fields through fallback. A field ignored by a
+view follows that view's explicit skip policy. Check key collisions within
+each dispatch domain; reusing the same key across different views is legal.
+Retain the existing documented possibility of runtime hash aliasing.
+
+First investigate the existing objects/parens, enclosed, delim_prod, chunk,
+and separated combinators. Extract only the reusable record-body layer needed
+to expose typed nested values. Do not add a sequential depth-annotation pass
+or assume that a map over bytes knows the enclosing context.
+
+Sharing across views does not eliminate boundary summaries required by
+nesting. The prototype may keep distinct inner and outer summaries. Inspect
+and report these copies separately from avoidable per-view parser copies.
+Do not promise a homogeneous representation until the prototype supports it.
+
+Programmer interface (design constraints, not final signatures)
+-------------------------------------------------------------
+Keep Record.Zero, Succ, Fields, SuccMany, Make, and with_obs familiar.
+The programmer declares shared parser groups, builds inner views, and binds
+an inner view to a key in the outer layout. A nested-field combinator should
+express this binding without explicit role numbers or depth counters.
+Views may project to small values or predicates instead of retaining strings.
+
+Ordinary monoid/opt outputs alone do not describe the structural information
+needed to embed an object. Specify the internal value/body interface before
+committing to public signatures. Existing flat record programs should retain
+their behavior. Whether the nested builder is separate from Record.Make is an
+open implementation decision to resolve after the numeric prototype.
+
+Milestones and acceptance criteria
+----------------------------------
+[ ] M1. Factor the flat record-body implementation.
+    Separate field parsing from update selection/merge/finish. Keep the public
+    flat API unchanged. Existing JSON regressions must pass on C and multicore.
+    Avoid unnecessary representation or compilation-cost changes.
+
+[ ] M2. Share parsing across inner object views.
+    Prototype two views with overlapping keys and one numeric parser group.
+    Test per-view defaults, duplicates, ignored/unknown fields, and a field
+    valid in one view but invalid in the other. Inspect the generated summary
+    representation to demonstrate sharing, rather than relying on source
+    module aliases. State the update-monoid laws and start their Rocq proofs.
+
+[ ] M3. Compose depth-two numeric objects.
+    Implement the initial example using existing monoidal nesting machinery
+    where possible. Parent keys select inner views; inner delimiters never
+    split outer fields. Reject a third object level, mismatched braces,
+    missing separators, and trailing data. Cover valid and invalid fragments
+    at every split of short examples, and three-fragment associativity cases.
+    Establish the invariant needed to apply the existing nesting proofs.
+
+[ ] M4. Settle the public layout/query API.
+    Provide shared groups, views, nested fields, defaults, and with_obs through
+    module composition. Add a concise example with filtering and aggregation.
+    Preserve existing flat examples. Document which state is shared and which
+    boundary state is inherently retained. No user-supplied role identifiers.
+
+[ ] M5. Add key-valued strings and fixed-length primitive arrays.
+    Reuse the abstract Key representation and supported quoted-key syntax.
+    Start with exactly two numbers: enclosed brackets around a delim_prod
+    using comma. Keep bracketed results atomic to the enclosing record.
+    Test wrong arity, empty/malformed elements, extra separators, and misplaced
+    brackets. Define structural skip behavior for supported unknown values;
+    reject unsupported escapes or nesting instead of misreading delimiters.
+    General string storage and variable-length bounded arrays remain deferred.
+
+[ ] M6. Complete proofs and assess the implementation.
+    Finish the Rocq development for added summary/update constructions, reusing
+    existing generic-combinator proofs where applicable. Separate associativity
+    and neutral-element laws from recognition/query correctness. Document the
+    consistency invariant and any remaining proof obligations explicitly.
+    Inspect summary size and measure compilation and performance for shared
+    versus separate views, field counts, and worker counts. Keep all benchmark
+    code, datasets, and raw results outside the tracked repository. Report
+    hardware, architecture, power state, and validation alongside measurements.
+
+Follow-up milestones (outside the initial nesting scope)
+-------------------------------------------------------
+[ ] F1. Variable-length bounded arrays (up to N elements).
+    Add a fixed-capacity collector with length and absorbing overflow failure.
+    Prove its merge laws, including over-capacity inputs. Decide padding and
+    empty-array semantics. Compose it with array syntax separately from the
+    fixed-length pair parser; no dynamic JSON tree allocation.
+
+[ ] F2. Specialised timestamp and UUID scalar parsers.
+    Specify accepted syntax and output representation first. Prefer fixed-size
+    values or query predicates. Share these parsers through the same groups.
+    General escaped strings and arbitrary recursive containers are separate
+    design decisions, not implied by this milestone.
+
+Validation discipline
+---------------------
+Keep small explicit regression cases for structural boundaries, malformed
+known values, role selection, duplicates, and defaults. Use bounded property
+checks with an independent sequential oracle where useful. Keep heavy parser
+instances in separate compilation units and test entry points at file ends.
+A reduction law that only compares final observations is not a substitute for
+a proof of summary associativity on the stated consistent carrier.
+
+This PR begins with this plan only. Check off milestones only when their
+implementation and acceptance checks are complete.
