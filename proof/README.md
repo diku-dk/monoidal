@@ -268,7 +268,7 @@ Defaults/projections are observations; a missing field is distinct from a
 failed view. A view's failed interpretation is an option-valued result, so it
 does not invalidate other views. This is intentionally separate from a
 proof of lexical correctness or of the complete Futhark RecordBody pipeline.
-Those remaining composition/correctness obligations belong to milestone M6.
+Those remaining composition/correctness obligations belong to milestone M7.
 
 Build this part with `make -C proof json_nesting.vo`.
 

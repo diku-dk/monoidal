@@ -141,15 +141,21 @@ Milestones and acceptance criteria
     reject unsupported escapes or nesting instead of misreading delimiters.
     General string storage and variable-length bounded arrays remain deferred.
 
-[ ] M6. Complete proofs and assess the implementation.
-    Finish the Rocq development for added summary/update constructions, reusing
-    existing generic-combinator proofs where applicable. Separate associativity
-    and neutral-element laws from recognition/query correctness. Document the
-    consistency invariant and any remaining proof obligations explicitly.
-    Inspect summary size and measure compilation and performance for shared
-    versus separate views, field counts, and worker counts. Keep all benchmark
-    code, datasets, and raw results outside the tracked repository. Report
-    hardware, architecture, power state, and validation alongside measurements.
+[ ] M6. Evaluate performance and compilation costs.
+    Inspect summary size and measure compilation time, compiler memory, query
+    throughput, and runtime memory for shared versus separate views, field
+    counts, and worker counts. Include default optimised builds and assess
+    remaining long-compilation cases. Keep all benchmark code, datasets, and
+    raw results outside the tracked repository. Report hardware, architecture,
+    power state, and correctness validation alongside measurements.
+
+[ ] M7. Complete the composition proofs.
+    Finish the Rocq development for RecordBody and the full nesting/array
+    composition, reusing existing generic-combinator and update-summary laws.
+    Establish that the composed operators are monoids when their arguments
+    satisfy the required laws. Separately establish recognition/query
+    correctness. Document the consistency invariants and remaining proof
+    obligations explicitly.
 
 Follow-up milestones (outside the initial nesting scope)
 -------------------------------------------------------
@@ -200,7 +206,7 @@ parser. Nested/chunk boundary copies remain. No throughput claim is made.
 
 proof/json_nesting.v proves update/view/atomic-summary laws and the conditional
 depth-two wrapper law. Rocq reports the checked theorems closed under the
-global context. Full RecordBody recognition/correctness remains in M6.
+global context. Full RecordBody recognition/correctness remains in M7.
 
 Check off milestones only when their implementation and acceptance checks
 are complete.
@@ -218,7 +224,7 @@ inner level, and enclosed owns the outer braces. All primitive observations
 and view callbacks must be total, including unselected interpretations.
 The wrapper theorem assumes monoid laws for the two record bodies; the new
 update and atomic-value laws establish their new algebraic ingredients.
-Completing the RecordBody composition proof is explicitly retained in M6.
+Completing the RecordBody composition proof is explicitly retained in M7.
 
 Validation and compilation
 --------------------------
@@ -321,8 +327,8 @@ proof/json_array.v proves associativity and identities for the transducer
 and homogeneous pair summary. Parens.v proves the shared-call implementation
 equal to the original case table, including malformed forms, without requiring
 monoid laws for that equality. The complete Rocq development rebuilds; the new
-theorems are closed under the global context. Full recognition correctness and
-runtime performance evaluation remain in M6.
+theorems are closed under the global context. Composition and recognition correctness remain in M7; runtime performance
+evaluation remains in M6.
 
 compiler-repros/nested_functor_argument.fut retains the separate 17-line
 standalone Futhark 0.29.1 compiler failure and explicit-binding workaround.
