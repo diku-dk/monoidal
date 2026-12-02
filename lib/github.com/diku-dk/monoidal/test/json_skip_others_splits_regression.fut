@@ -1,8 +1,5 @@
-import "json_skip_others_testing"
-entry main (xs:[]u8) =
- let expected=R.obs (summary xs)
- in all id (map (\i -> R.obs (R.op (summary xs[:i]) (summary xs[i:]))==expected)
-               (iota (length xs+1)))
+import "json_skipped_testing"
+entry main = OthersCheck.splits (==)
 -- ==
 -- input { "{\"other\":bad,\"value\":12}" } output { true }
 -- input { "{\"other\":,\"value\":12}" } output { true }

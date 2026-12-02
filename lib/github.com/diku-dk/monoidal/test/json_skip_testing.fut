@@ -1,4 +1,6 @@
+-- | ignore
 import "../monoidal"
+import "json_testing"
 
 import "../monoidal_json"
 module J = monoidal_json
@@ -14,18 +16,10 @@ def reference (floating:bool) (xs:[]u8) =
              then let j=digits xs (b+1) in (j,j>b+1) else (b,true)
   in b>a && ok && c==n
 module Check (P:monoid with i=u8 with o=opt ()) = {
-  def summary (xs:[]u8) = reduce P.op P.ne (map P.gen xs)
-  def accept (xs:[]u8) = P.obs (summary xs) == #some ()
-  def splits (xs:[]u8) =
-    all id (map (\i -> all id (map (\j ->
-      let a=summary xs[:i]
-      let b=summary xs[i:j]
-      let c=summary xs[j:]
-      let result=P.obs (summary xs)
-      in P.obs (P.op (P.op a b) c)==result &&
-         P.obs (P.op a (P.op b c))==result &&
-         P.obs (P.op P.ne a)==P.obs a && P.obs (P.op a P.ne)==P.obs a)
-      (iota (length xs-i+1) |> map (+i)))) (iota (length xs+1)))
+  module Checked = JsonCheck P
+  open Checked
+  def laws = Checked.laws (==)
+  def accept (xs:[]u8) = run xs == #some ()
 }
 module Int = Check J.skip_int
 module Float = Check J.skip_float

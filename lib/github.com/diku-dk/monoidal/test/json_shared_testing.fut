@@ -1,3 +1,5 @@
+-- | ignore
+import "json_testing"
 import "../monoidal_json"
 module J=monoidal_json
 module N=J.Record.Fields {type t=u64} J.nat
@@ -10,3 +12,5 @@ module R=J.Record.Make (J.Record.SuccMany Extras (J.Record.SuccMany Skips J.Reco
 def query (xs:[]u8) = match R.obs (reduce R.op R.ne (map R.gen xs))
  case #some ((a,(b,())),_) -> (true,a,b)
  case #none -> (false,0u64,0u64)
+
+module SharedCheck = JsonCheck R

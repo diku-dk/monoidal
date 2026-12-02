@@ -1,5 +1,5 @@
-import "json_skip_others_testing"
-entry main = query
+import "json_skipped_testing"
+entry main = others
 -- ==
 -- input { "{\"other\":garbage}" } output { true 7u64 }
 -- input { "{\"other\":}" } output { true 7u64 }

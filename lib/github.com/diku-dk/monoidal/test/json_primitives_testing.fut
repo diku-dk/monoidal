@@ -1,6 +1,7 @@
 -- | ignore
 
 import "../monoidal"
+import "json_testing"
 import "../monoidal_json"
 module M = monoidal
 module J = monoidal_json
@@ -32,15 +33,5 @@ def record (xs:[]u8) : (bool,bool,u64) =
   case #some (a,(n,())) -> (true,a,n)
   case #none -> (false,false,0)
 
-def boolean_splits (xs:[]u8) : bool =
-  let parts = map J.bool.gen xs
-  let fold ys = reduce J.bool.op J.bool.ne ys
-  let expected = J.bool.obs (fold parts)
-  in reduce (&&) true (map (\i ->
-    reduce (&&) true (map (\j ->
-      let a = fold parts[:i]
-      let b = fold parts[i:j]
-      let c = fold parts[j:]
-      in J.bool.obs (J.bool.op (J.bool.op a b) c) == expected &&
-         J.bool.obs (J.bool.op a (J.bool.op b c)) == expected)
-      (map (+i) (iota (length xs-i+1))))) (iota (length xs+1)))
+module BooleanCheck = JsonCheck J.bool
+def boolean_splits = BooleanCheck.laws (==)

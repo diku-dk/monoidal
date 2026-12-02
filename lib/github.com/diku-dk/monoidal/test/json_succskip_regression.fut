@@ -1,5 +1,5 @@
-import "json_succskip_testing"
-entry main = query
+import "json_skipped_testing"
+entry main = listed
 -- ==
 -- input { "{\"ignore\":garbage}" } output { true 7u64 }
 -- input { "{\"ignore\":}" } output { true 7u64 }
