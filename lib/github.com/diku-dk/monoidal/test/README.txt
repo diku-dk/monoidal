@@ -37,6 +37,8 @@ checks both grammars against an independent sequential scanner.
 json_shared_*: shared field parsers, defaults, duplicates, and schema collisions.
 json_succskip_*/json_skip_others_*: the distinct listed-key and unknown-key
 skipping policies. These share a fixture but retain separate compiler units.
+json_newline_*: newline-separated aggregation, filtering, failure propagation,
+and empty/blank/trailing-line and CRLF rejection.
 json_nested_*: shared inner views and depth-two object syntax, defaults,
 role-local failures, schema collisions, split consistency, and observed
 associativity/identity. json_nested_testing.fut uses scalar loops with reused

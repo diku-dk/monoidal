@@ -38,6 +38,9 @@ work with fragment boundaries inside keys, numbers, and inner objects.
 
 Target follow-on example
 ------------------------
+This follow-on example is motivated by DMI meteorological observation data:
+https://opendataapi.dmi.dk/v2/metObs/bulk/2026/
+
 The motivating Feature layout has outer type/id, inner geometry and
 properties, and a fixed coordinate pair. Key-valued strings cover Feature,
 Point, precip_past1min, and station identifiers such as 06079. The existing
@@ -184,7 +187,8 @@ object/primitive adjacency and two adjacent objects cannot form one value.
 The public API is J.Nesting Shared, N.View.{Zero,Succ,Skip,with_obs},
 N.Views.{Single,Pair}, and N.Outer Inner with {Zero,Scalar,Nested,Make}.
 Examples are json_nested_ex.fut and json_nested_query.fut. The latter uses
-newline-separated records to demonstrate filtering and aggregation; wrapping
+newline-separated records via J.newline_records to demonstrate filtering and
+aggregation; wrapping
 these parsers in the old one-level array_records is not supported.
 
 Expanded-type inspection with Futhark 0.29.1 compared the same outer layout

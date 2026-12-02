@@ -295,8 +295,11 @@ for Position and Measurement layouts sharing one number parser. It accepts:
 ```
 
 [json_nested_query.fut](lib/github.com/diku-dk/monoidal/json_nested_query.fut)
-uses the generic monoidal filter, projection, sum, and chunk combinators to
-aggregate selected measurements from compact records separated by newlines.
+uses `J.newline_records Feature Selected` with the generic monoidal filter,
+projection, and sum combinators to aggregate selected measurements from
+compact records separated by newlines. The utility accepts a complete record
+parser (flat or nested) and an aggregation monoid; malformed records propagate
+failure even when the query would filter them out.
 It requires at least one record and no trailing newline. This example does
 not parse a JSON array.
 

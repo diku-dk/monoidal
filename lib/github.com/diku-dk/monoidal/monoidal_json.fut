@@ -226,6 +226,16 @@ module type monoidal_json = {
     }
   }
 
+  -- | Aggregate compact records separated by LF bytes. Requires at least one
+  -- record, with no trailing newline or blank lines; CRLF is not normalised.
+  -- Any malformed record fails the result, even if Aggregate filters it out.
+  -- Works with flat or nested record parsers; no body parser is required.
+  -- R must reject empty input and raw LF within a record.
+  module newline_records :
+    (R:{type v include u8monoid with o=opt v}) ->
+    (Aggregate:monoid with i=R.v) ->
+    u8monoid with o=opt Aggregate.o
+
   -- | Parse a bracket-enclosed array and aggregate its records directly.
   -- An empty array returns #some (Aggregate.obs Aggregate.ne).
   module array_records :
@@ -733,6 +743,31 @@ module monoidal_json = {
           open M.with_obs Complete Project
         }
       }
+    }
+  }
+
+  module newline_records (R:{type v include u8monoid with o=opt v})
+                         (Aggregate:monoid with i=R.v) = {
+    local module Updates = {
+      type t=opt Aggregate.t
+      type i=del (opt R.v)
+      type o=opt Aggregate.o
+      def ne : t = #some Aggregate.ne
+      def gen (x:i) : t = match x
+        case #Del _ -> ne
+        case #E (#some r) -> #some (Aggregate.gen r)
+        case _ -> #none
+      def op (a:t) (b:t) : t = match (a,b)
+        case (#some a,#some b) -> #some (Aggregate.op a b)
+        case _ -> #none
+      def obs (x:t) : o = match x
+        case #some x -> #some (Aggregate.obs x)
+        case #none -> #none
+    }
+    local module Records=M.chunk R Updates {def del_ign (_:u8)=false}
+    open M.with_gen Records {
+      type i=u8
+      def gen (c:i) : Records.i = if c=='\n' then #Del c else #E c
     }
   }
 
