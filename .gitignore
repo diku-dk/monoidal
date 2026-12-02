@@ -1,1 +1,4 @@
 *~
+
+# Keep local benchmark experiments out of the repository.
+/benchmarks/
