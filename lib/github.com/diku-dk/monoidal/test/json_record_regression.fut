@@ -1,5 +1,5 @@
-import "monoidal_json_testing"
-entry main = record
+import "json_record_testing"
+entry main = named_record
 
 -- ==
 -- entry: main
@@ -16,3 +16,5 @@ entry main = record
 -- input { "\"a\":1" } output { false 0u64 0f64 }
 -- input { "{\"a\":1" } output { false 0u64 0f64 }
 -- input { "{{\"a\":1}}" } output { false 0u64 0f64 }
+-- input { "{\"b\":2.5,\"a\":12}" } output { true 12u64 2.5f64 }
+-- input { "{\"a\":bad}" } output { false 0u64 0f64 }

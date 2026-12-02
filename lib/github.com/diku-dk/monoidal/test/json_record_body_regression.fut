@@ -1,4 +1,4 @@
-import "monoidal_json_testing"
+import "json_record_testing"
 entry main = named_body
 
 -- ==

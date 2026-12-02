@@ -26,6 +26,26 @@ through 4096 bytes, 300-character record fields, and schema collisions.
 Key representations remain abstract; both abstraction tests attempt to
 construct the actual (u32,u32) representation and must fail to typecheck.
 
+JSON tests
+----------
+json_primitives_*: Boolean, natural, and number APIs, plus mixed fields.
+json_record_*/json_array_count_*: record syntax/defaults, with_obs on the
+complete parser and its body, and array aggregation.
+json_skip_numbers_*: one shared explicit corpus for integer/decimal skipping,
+plus all three-fragment partitions of short examples. json_skip_properties_*
+checks both grammars against an independent sequential scanner.
+json_shared_*: shared field parsers, defaults, duplicates, and schema collisions.
+json_succskip_*/json_skip_others_*: the distinct listed-key and unknown-key
+skipping policies. These share a fixture but retain separate compiler units.
+json_key_matches_* and keys_*: quoted keys and abstract hash-key behaviour.
+record_*: additional schema sizes, numeric instances, and generic combinators.
+
+json_testing.fut supplies reduction, split, and associativity/identity helpers.
+Equality is supplied explicitly so the helper also supports abstract outputs.
+Keep acceptance cases separate from law checks: a rejected input must still
+obey the monoid laws. Large parser instances and assertion-failure cases stay
+in separate files to avoid recreating the old multi-entry compilation cost.
+
 Historical timing before the hash-key additions, on the development Mac, Futhark 0.29.1, sequential C, 27 November 2026:
 73/73 test files passed, including the three example files.
 All 71 runnable test processes completed in less than 0.68 seconds, including

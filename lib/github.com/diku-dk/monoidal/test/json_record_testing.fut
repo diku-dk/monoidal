@@ -27,11 +27,6 @@ def named_result (x:opt Named.v) = match x
   case #some r -> (true,r.a,r.b)
   case #none -> (false,0u64,0f64)
 
-def record (xs:[]u8) : (bool,u64,f64) =
-  match R.obs (reduce R.op R.ne (map R.gen xs))
-  case #some (a,(b,())) -> (true,a,b)
-  case #none -> (false,0,0)
-
 def array_count (xs:[]u8) : (bool,i64) =
   match Query.obs (reduce Query.op Query.ne (map Query.gen xs))
   case #some n -> (true,n)

@@ -195,6 +195,77 @@ parser allows leading zeros and wraps on overflow; `number` accepts decimal
 notation with at most 18 digits and no exponent. These parsers do not validate
 the full JSON grammar.
 
+### Sharing value parsers and skipping values
+
+`Record.Fields` binds one value parser for a group of keys. Its `Succ`
+constructor adds a key and default without adding another parser state.
+`Record.SuccMany` inserts the group into a schema; the group's output is
+kept as a nested tuple. Existing single-field `Record.Succ` remains available.
+For example, inside the record module where `Id` and `Score` are defined:
+
+```futhark
+module Int = M.int_try i64
+module IntFields = J.Record.Fields {type t=i64} Int
+module Extras =
+  IntFields.Succ {def key=J.Key.pack "aux01" def default=0i64}
+    (IntFields.Succ {def key=J.Key.pack "aux02" def default=0i64}
+      IntFields.Zero)
+module Fields = J.Record.Succ Id
+  (J.Record.Succ Score (J.Record.SuccMany Extras J.Record.Zero))
+```
+
+Here `Extras.v` is `(i64,(i64,()))`, and `Fields.v` is
+`(u64,(f64,(Extras.v,())))`. Use the record parser's `with_obs` to project
+this tuple to the desired result. Defaults, last-duplicate-wins behaviour,
+arbitrary input field order, and schema-collision checks apply across groups.
+Sharing is explicit: separate groups still have separate parser states even
+if they use the same parser. Sharing an output type alone does not establish
+that two parsers accept the same inputs.
+
+For unused numeric fields, `J.skip_int` and `J.skip_float` return `opt ()`
+and validate only these complete-token grammars:
+
+```
+skip_int:   -?(0|[1-9][0-9]*)
+skip_float: -?(0|[1-9][0-9]*)(\.[0-9]+)?
+```
+
+They impose no digit-count, range, or precision limit. Leading zeros,
+whitespace, a leading `+`, exponents, incomplete fractions, NaN, and Infinity
+are rejected. Unlike discarding the output of `int_try`, skipping does not
+perform representation checks. Integer summaries use `u16`, and float
+summaries use `u32`; they encode DFA transitions and combine by composition,
+without numeric accumulation, powers, or overflow-check divisions.
+
+Use `J.Record.Fields {type t=()} J.skip_float` and `default=()` to share
+one validator across several ignored fields. Malformed values still fail,
+including in records rejected by a subsequent query filter. See
+[json_skip_ex.fut](lib/github.com/diku-dk/monoidal/json_skip_ex.fut) for a
+complete ID/score query with two ignored numeric fields.
+
+For trusted flat values, `Record.SuccSkip {def key=J.Key.pack "aux01"} Rest`
+recognises a key but adds no value-parser state, result slot, or default.
+It returns the neutral update for that field. Unlike `skip_int`/`skip_float`,
+it accepts malformed and empty values. Existing record syntax still applies:
+commas/braces delimit fields/records, an extra colon is rejected, and quoted
+strings containing delimiters or nested containers are not supported. This
+is not a general JSON-value skipper. Remaining value parsers still process
+fragments in parallel; the optimisation is avoiding an additional parser.
+Schema-collision checks also apply to skipped keys.
+
+To ignore every unconfigured key, use `Record.MakeSkipOthers Fields` in
+place of `Record.Make Fields`. Its `with_obs` and `body` interfaces are the
+same. Known fields retain their parsers, defaults, and duplicate behaviour;
+invalid known values still fail. Unknown fields produce the neutral update,
+without a default or result slot. The same permissive flat-value restrictions
+as `SuccSkip` apply, and keys must still follow the supported quoted-key syntax.
+See [json_skip_others_ex.fut](lib/github.com/diku-dk/monoidal/json_skip_others_ex.fut).
+
+Key parsing was already shared: `Record.Make` uses one `quoted_key` parser
+inside `delim_prod`, outside the field recursion. Chunk/enclosure summaries
+retain a fixed number of boundary copies, independent of field count.
+Each field still has its own key constant and matching comparison.
+
 ## Test Usage
 
 Run the examples and all regression tests:

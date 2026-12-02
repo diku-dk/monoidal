@@ -1,0 +1,43 @@
+import "json_skip_testing"
+-- Same corpus, two contracts: integers versus exponent-free decimals.
+entry main (xs:[]u8) = (Int.accept xs, Float.accept xs)
+-- ==
+-- input { "0" } output { true true }
+-- input { "-0" } output { true true }
+-- input { "1" } output { true true }
+-- input { "-123" } output { true true }
+-- input { "1234567890123456789012345678901234567890" } output { true true }
+-- input { "" } output { false false }
+-- input { "-" } output { false false }
+-- input { "+1" } output { false false }
+-- input { "00" } output { false false }
+-- input { "01" } output { false false }
+-- input { "-01" } output { false false }
+-- input { " 1" } output { false false }
+-- input { "1 " } output { false false }
+-- input { "1\n" } output { false false }
+-- input { ".1" } output { false false }
+-- input { "-.1" } output { false false }
+-- input { "1." } output { false false }
+-- input { "1e" } output { false false }
+-- input { "1e+" } output { false false }
+-- input { "1e-" } output { false false }
+-- input { "1e2e3" } output { false false }
+-- input { "1..2" } output { false false }
+-- input { "NaN" } output { false false }
+-- input { "Infinity" } output { false false }
+-- input { "1_0" } output { false false }
+-- input { "1,2" } output { false false }
+-- input { "true" } output { false false }
+-- input { "--1" } output { false false }
+-- input { "1.0" } output { false true }
+-- input { "1e2" } output { false false }
+-- input { "-1E-3" } output { false false }
+-- input { "0.0" } output { false true }
+-- input { "-0.25" } output { false true }
+-- input { "12.34" } output { false true }
+-- input { "1E+2" } output { false false }
+-- input { "1e-2" } output { false false }
+-- input { "-12.34E+56789" } output { false false }
+-- input { "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999.999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" } output { false true }
+-- input { "999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999e999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999" } output { false false }
