@@ -4,7 +4,9 @@
 --
 -- JSON-facing quoted keys are nonempty sequences of ASCII letters, digits, or
 -- underscores, with no explicit length bound. No
--- escapes, whitespace, or nested containers are supported. Value syntax and
+-- escapes or whitespace are supported. Record.Make remains flat; Nesting
+-- supports two object levels with primitive leaves. Arrays inside objects
+-- are not yet supported. Value syntax and
 -- range checks are determined by the user-supplied total field parsers:
 -- in particular, nat_try accepts leading zeros and wraps on overflow, so
 -- selecting it does not provide strict JSON-number validation.
@@ -72,6 +74,32 @@ local module type record_parser = {
   include u8monoid with o=opt v
 }
 
+-- | A record interpretation over an already-parsed value bundle.
+local module type object_view = {
+  type k
+  type values
+  type v
+  type update
+  val empty:update
+  val merge:update -> update -> update
+  val finish:update -> v
+  val select:k -> values -> opt update
+  val contains:k -> bool
+  val distinct:bool
+}
+-- | Several independent interpretations of the same inner field stream.
+local module type object_views = {
+  type k
+  type values
+  type t
+  type v
+  val ne:t
+  val bad:t
+  val op:t -> t -> t
+  val field:k -> values -> t
+  val obs:t -> v
+  val distinct:bool
+}
 -- | Public interface for schema-directed JSON queries.
 -- Parsers return #none on malformed input and #some on success.
 module type monoidal_json = {
@@ -144,6 +172,58 @@ module type monoidal_json = {
       {include record_parser with v=R.v
        module with_obs : (F:{type o val obs:R.v -> o}) ->
          record_parser with v=F.o}
+  }
+
+  -- | Two object levels, with one shared primitive parser bundle.
+  -- Each view selects from Shared.o; different views do not duplicate Shared.t.
+  -- Restricted byte syntax as for flat records; no arrays or string values yet.
+  module Nesting : (Shared:u8monoid) -> {
+    module View : {
+      module Zero : object_view with k=Key.t with values=Shared.o with v=()
+      -- | Add a primitive field; get selects/validates its shared interpretation.
+      module Succ : (F:{type v val key:Key.t val default:v val get:Shared.o -> opt v}) ->
+        (R:object_view with k=Key.t with values=Shared.o) ->
+        object_view with k=Key.t with values=Shared.o with v=(F.v,R.v)
+      -- | Recognise and discard a primitive field without validating its value.
+      -- Retains structural checks; adds no output slot or parser state.
+      module Skip : {val key:Key.t} ->
+        (R:object_view with k=Key.t with values=Shared.o) ->
+        object_view with k=Key.t with values=Shared.o with v=R.v
+      module with_obs : (R:object_view with k=Key.t with values=Shared.o) ->
+        (F:{type o val obs:R.v -> o}) ->
+        object_view with k=Key.t with values=Shared.o with v=F.o
+    }
+    module Views : {
+      -- | Failures belong to an individual view until the parent key selects it.
+      module Single : (R:object_view with k=Key.t with values=Shared.o) ->
+        object_views with k=Key.t with values=Shared.o with v=opt R.v
+      -- | Combine views, not byte parsers. Pair may be nested for more layouts.
+      module Pair : (A:object_views with k=Key.t with values=Shared.o) ->
+        (B:object_views with k=Key.t with values=Shared.o) -> {
+          include object_views with k=Key.t with values=Shared.o with v=(A.v,B.v)
+          val left:v -> A.v
+          val right:v -> B.v
+        }
+    }
+    module Outer : (Inner:object_views with k=Key.t with values=Shared.o) -> {
+      type values
+      module Zero : object_view with k=Key.t with values=values with v=()
+      module Scalar : (F:{type v val key:Key.t val default:v val get:Shared.o -> opt v}) ->
+        (R:object_view with k=Key.t with values=values) ->
+        object_view with k=Key.t with values=values with v=(F.v,R.v)
+      -- | Bind a completed inner view to its outer key. get selects that view.
+      module Nested : (F:{type v val key:Key.t val default:v val get:Inner.v -> opt v}) ->
+        (R:object_view with k=Key.t with values=values) ->
+        object_view with k=Key.t with values=values with v=(F.v,R.v)
+      -- | Nonempty outer record. Unknown keys fail; malformed duplicates remain
+      -- failures. Missing fields use defaults; third-level objects are rejected.
+      -- The body supports inner objects, but the existing one-level array_records
+      -- wrapper cannot wrap this parser. Parse individual records for now.
+      module Make : (R:object_view with k=Key.t with values=values) -> {
+        include record_parser with v=R.v
+        module with_obs : (F:{type o val obs:R.v -> o}) -> record_parser with v=F.o
+      }
+    }
   }
 
   -- | Parse a bracket-enclosed array and aggregate its records directly.
@@ -281,6 +361,102 @@ module monoidal_json = {
     def right : u8 = '"'
   }
 
+  local module ViewBuilder (X:{type values}) = {
+    module Zero = {
+      type k=Key.t type values=X.values type v=() type update=()
+      def empty=()
+      def merge (_:update) (_:update)=()
+      def finish (_:update)=()
+      def select (_:k) (_:values) : opt update = #none
+      def contains (_:k)=false
+      def distinct=true
+    }
+    module Succ (F:{type v val key:Key.t val default:v
+                   val get:X.values -> opt v})
+                (R:object_view with k=Key.t with values=X.values) = {
+      type k=Key.t type values=X.values
+      type v=(F.v,R.v) type update=(opt F.v,R.update)
+      def empty : update = (#none,R.empty)
+      def merge (a:update) (b:update) : update =
+        (match b.0 case #none -> a.0 case x -> x, R.merge a.1 b.1)
+      def finish (x:update) : v =
+        (match x.0 case #none -> F.default case #some v -> v,R.finish x.1)
+      def contains (key:k)=Key.equal key F.key || R.contains key
+      def distinct=R.distinct && !R.contains F.key
+      def select (key:k) (values:values) : opt update =
+        if Key.equal key F.key then match F.get values
+          case #some x -> #some (#some x,R.empty)
+          case #none -> #none
+        else match R.select key values
+          case #some x -> #some (#none,x)
+          case #none -> #none
+    }
+    module Skip (F:{val key:Key.t})
+                (R:object_view with k=Key.t with values=X.values) = {
+      open R
+      def select (key:k) (values:values) : opt update =
+        if Key.equal key F.key then #some R.empty else R.select key values
+      def contains (key:k)=Key.equal key F.key || R.contains key
+      def distinct=R.distinct && !R.contains F.key
+    }
+    module with_obs (R:object_view with k=Key.t with values=X.values)
+      (F:{type o val obs:R.v -> o}) = {
+      open R
+      type v=F.o
+      def finish (x:update) = F.obs (R.finish x)
+    }
+  }
+  local module ViewState (R:object_view with k=Key.t) = {
+    type k=Key.t type values=R.values
+    type t=opt R.update type v=opt R.v
+    def ne : t = #some R.empty
+    def bad : t = #none
+    def op (a:t) (b:t) : t = match (a,b)
+      case (#some a,#some b) -> #some (R.merge a b)
+      case _ -> #none
+    def field=R.select
+    def obs (x:t) : v = match x
+      case #some x -> #some (R.finish x)
+      case #none -> #none
+    def distinct=R.distinct
+  }
+  -- Shared syntax layer. It parses keys/values once, then dispatches fields
+  -- to an update monoid. Non-byte tokens are atomic nested values.
+  local module RecordBody
+    (X:{type i val byte:i -> opt u8})
+    (Keys:monoid with i=X.i with o=opt Key.t)
+    (Values:monoid with i=X.i)
+    (S:{type t type o val ne:t val op:t -> t -> t val bad:t
+        val field:Key.t -> Values.o -> t val obs:t -> o}) = {
+    local module Pair = M.delim_prod Keys Values
+    local module Field = M.with_gen Pair {
+      type i = X.i
+      def gen (c:i) : Pair.i = match X.byte c
+        case #some ':' -> #Del ':'
+        case _ -> #E c
+    }
+    local module Updates = {
+      type t = S.t
+      type i = del Field.o
+      type o = S.o
+      def ne = S.ne
+      def op = S.op
+      def gen (x:i) : t = match x
+        case #Del _ -> ne
+        case #E (#some (#some key,value)) -> S.field key value
+        case _ -> S.bad
+      def obs = S.obs
+    }
+    local module Chunks = M.chunk Field Updates {def del_ign (_:u8)=false}
+    open M.with_gen Chunks {
+      type i = X.i
+      def gen (c:i) : Chunks.i = match X.byte c
+        case #some ',' -> #Del ','
+        case _ -> #E c
+    }
+  }
+  local module ByteInput = {type i=u8 def byte (c:i) : opt u8 = #some c}
+
   module Record = {
     module Zero = {
       type k = Key.t
@@ -403,20 +579,12 @@ module monoidal_json = {
 
     module Make (R:record_schema with k=Key.t) = {
       type v = R.v
-      local module Pair = M.delim_prod quoted_key R.Values
-      local module Field = M.with_gen Pair {
-        type i = u8
-        def gen (c:u8) : Pair.i = if c == ':' then #Del c else #E c
-      }
-      local module Fields = {
+      local module State = {
         type t = opt R.update
-        type i = del Field.o
         type o = opt v
         def ne : t = #some R.empty
-        def gen (x:i) : t = match x
-          case #Del _ -> ne
-          case #E (#some (#some key,values)) -> R.select key values
-          case _ -> #none
+        def bad : t = #none
+        def field = R.select
         def op (x:t) (y:t) : t = match (x,y)
           case (#some a,#some b) -> #some (R.merge a b)
           case _ -> #none
@@ -424,11 +592,7 @@ module monoidal_json = {
           case #some a -> #some (R.finish a)
           case #none -> #none
       }
-      local module Chunks = M.chunk Field Fields {def del_ign (_:u8) = false}
-      local module Bytes = M.with_gen Chunks {
-        type i = u8
-        def gen (c:u8) : Chunks.i = if c == ',' then #Del c else #E c
-      }
+      local module Bytes = RecordBody ByteInput quoted_key R.Values State
       module body = {
         open Bytes
         def obs (x:t) : o = assert R.distinct (Bytes.obs x)
@@ -463,6 +627,112 @@ module monoidal_json = {
           if R.contains key then R.select key values else #some R.empty
       }
       open Make WithFallback
+    }
+  }
+
+  -- Primitive parsing is shared across all views in this builder.
+  module Nesting (Shared:u8monoid) = {
+    module View = ViewBuilder {type values=Shared.o}
+    module Views = {
+      module Single (R:object_view with k=Key.t with values=Shared.o) = ViewState R
+      module Pair (A:object_views with k=Key.t with values=Shared.o)
+                  (B:object_views with k=Key.t with values=Shared.o) = {
+        type k=Key.t type values=Shared.o
+        type t=(A.t,B.t) type v=(A.v,B.v)
+        def ne=(A.ne,B.ne)
+        def bad=(A.bad,B.bad)
+        def op (a:t) (b:t)=(A.op a.0 b.0,B.op a.1 b.1)
+        def field (key:k) (values:values)=(A.field key values,B.field key values)
+        def obs (x:t) : v = (A.obs x.0,B.obs x.1)
+        def distinct=A.distinct && B.distinct
+        def left (x:v)=x.0
+        def right (x:v)=x.1
+      }
+    }
+    module Outer (Inner:object_views with k=Key.t with values=Shared.o) = {
+      local module Tokens = {
+        type i=nest u8 (opt Inner.v)
+        def byte (c:i) : opt u8 = match c
+          case #Raw c -> #some c case _ -> #none
+      }
+      -- An object is one value, never a continuation of a primitive or key.
+      local module Keys = {
+        type t=opt quoted_key.t type i=Tokens.i type o=opt Key.t
+        def ne : t = #some quoted_key.ne
+        def op (a:t) (b:t) : t = match (a,b)
+          case (#some a,#some b) -> #some (quoted_key.op a b)
+          case _ -> #none
+        def gen (c:i) : t = match c
+          case #Raw c -> #some (quoted_key.gen c) case _ -> #none
+        def obs (x:t) : o = match x
+          case #some x -> quoted_key.obs x case _ -> #none
+      }
+      local module Values = {
+        type t=#Empty | #Bytes Shared.t | #Object Inner.v | #Fail
+        type i=Tokens.i
+        type o=#Scalar Shared.o | #Object Inner.v | #Invalid
+        def ne : t = #Empty
+        def gen (c:i) : t = match c
+          case #Raw c -> #Bytes (Shared.gen c)
+          case #Nested (#some x) -> #Object x
+          case _ -> #Fail
+        def op (a:t) (b:t) : t = match (a,b)
+          case (#Empty,x) -> x case (x,#Empty) -> x
+          case (#Bytes a,#Bytes b) -> #Bytes (Shared.op a b)
+          case _ -> #Fail
+        def obs (x:t) : o = match x
+          case #Bytes x -> #Scalar (Shared.obs x)
+          case #Object x -> #Object x
+          case _ -> #Invalid
+      }
+      type values=Values.o
+      local module Builder=ViewBuilder {type values=values}
+      module Zero=Builder.Zero
+      module Scalar (F:{type v val key:Key.t val default:v
+                        val get:Shared.o -> opt v})
+                    (R:object_view with k=Key.t with values=values) =
+        Builder.Succ {
+          type v=F.v def key=F.key def default=F.default
+          def get (x:values) : opt v = match x
+            case #Scalar x -> F.get x case _ -> #none
+        } R
+      module Nested (F:{type v val key:Key.t val default:v
+                        val get:Inner.v -> opt v})
+                    (R:object_view with k=Key.t with values=values) =
+        Builder.Succ {
+          type v=F.v def key=F.key def default=F.default
+          def get (x:values) : opt v = match x
+            case #Object x -> F.get x case _ -> #none
+        } R
+      module Make (R:object_view with k=Key.t with values=values) = {
+        type v=R.v
+        local module InnerState = {open Inner type o=Inner.v}
+        local module InnerFields=RecordBody ByteInput quoted_key Shared InnerState
+        local module InnerBody=M.with_obs InnerFields {
+          type o=opt Inner.v
+          def obs (x:Inner.v) : o = assert Inner.distinct (#some x)
+        }
+        local module State = {open ViewState R type o=opt R.v}
+        local module OuterBody=RecordBody Tokens Keys Values State
+        local module NestedBody=M.objects {type t=Inner.v} {type t=R.v}
+          InnerBody OuterBody {def left:u8='{' def right:u8='}'}
+        module body = {
+          open NestedBody
+          def obs (x:t) : o = assert (R.distinct && Inner.distinct) (NestedBody.obs x)
+        }
+        local module Complete=M.enclosed {type t=v} body {def left:u8='{' def right:u8='}'}
+        open Complete
+        module with_obs (F:{type o val obs:v -> o}) = {
+          type v=F.o
+          local module Project = {
+            type o=opt v
+            def obs (x:opt R.v) : o = match x
+              case #some x -> #some (F.obs x) case #none -> #none
+          }
+          module body=M.with_obs body Project
+          open M.with_obs Complete Project
+        }
+      }
     }
   }
 

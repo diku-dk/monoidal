@@ -1,7 +1,7 @@
 Nested JSON with shared parsers
 ==============================
-Status: design and implementation plan; no nested-record API is implemented
-by this document. Extend monoidal_json using the generic monoidal library.
+Status: M1-M4 implemented on branch codex/json-nesting.
+The implementation extends monoidal_json using the generic monoidal library.
 
 Scope
 -----
@@ -99,24 +99,24 @@ Views may project to small values or predicates instead of retaining strings.
 Ordinary monoid/opt outputs alone do not describe the structural information
 needed to embed an object. Specify the internal value/body interface before
 committing to public signatures. Existing flat record programs should retain
-their behavior. Whether the nested builder is separate from Record.Make is an
-open implementation decision to resolve after the numeric prototype.
+their behavior. The nested builder is separate from Record.Make: Nesting supplies shared
+views and an Outer builder, while the flat Record API remains unchanged.
 
 Milestones and acceptance criteria
 ----------------------------------
-[ ] M1. Factor the flat record-body implementation.
+[x] M1. Factor the flat record-body implementation.
     Separate field parsing from update selection/merge/finish. Keep the public
     flat API unchanged. Existing JSON regressions must pass on C and multicore.
     Avoid unnecessary representation or compilation-cost changes.
 
-[ ] M2. Share parsing across inner object views.
+[x] M2. Share parsing across inner object views.
     Prototype two views with overlapping keys and one numeric parser group.
     Test per-view defaults, duplicates, ignored/unknown fields, and a field
     valid in one view but invalid in the other. Inspect the generated summary
     representation to demonstrate sharing, rather than relying on source
     module aliases. State the update-monoid laws and start their Rocq proofs.
 
-[ ] M3. Compose depth-two numeric objects.
+[x] M3. Compose depth-two numeric objects.
     Implement the initial example using existing monoidal nesting machinery
     where possible. Parent keys select inner views; inner delimiters never
     split outer fields. Reject a third object level, mismatched braces,
@@ -124,7 +124,7 @@ Milestones and acceptance criteria
     at every split of short examples, and three-fragment associativity cases.
     Establish the invariant needed to apply the existing nesting proofs.
 
-[ ] M4. Settle the public layout/query API.
+[x] M4. Settle the public layout/query API.
     Provide shared groups, views, nested fields, defaults, and with_obs through
     module composition. Add a concise example with filtering and aggregation.
     Preserve existing flat examples. Document which state is shared and which
@@ -172,5 +172,62 @@ instances in separate compilation units and test entry points at file ends.
 A reduction law that only compares final observations is not a substitute for
 a proof of summary associativity on the stated consistent carrier.
 
-This PR begins with this plan only. Check off milestones only when their
-implementation and acceptance checks are complete.
+Implementation notes (M1-M4)
+---------------------------
+The shared RecordBody helper accepts a token adapter, key parser, value parser,
+and update operations. Flat Record.Make uses byte tokens unchanged. Nesting
+uses a single shared primitive bundle and products of independent view updates.
+Outer.Scalar selects a primitive interpretation; Outer.Nested selects the
+completed inner view through a typed callback. Objects are atomic tokens:
+object/primitive adjacency and two adjacent objects cannot form one value.
+
+The public API is J.Nesting Shared, N.View.{Zero,Succ,Skip,with_obs},
+N.Views.{Single,Pair}, and N.Outer Inner with {Zero,Scalar,Nested,Make}.
+Examples are json_nested_ex.fut and json_nested_query.fut. The latter uses
+newline-separated records to demonstrate filtering and aggregation; wrapping
+these parsers in the old one-level array_records is not supported.
+
+Expanded-type inspection with Futhark 0.29.1 compared the same outer layout
+with one versus two inner views. The exported summary signature grew from
+11,326 to 12,281 characters, but both contained 60 syntactic occurrences of
+the decimal payload and 60 of the key payload across the expanded sum cases.
+These are type-expression occurrence counts, NOT physical storage counts.
+The extra view contributes update/result fields, not another primitive/key
+parser. Nested/chunk boundary copies remain. No throughput claim is made.
+
+proof/json_nesting.v proves update/view/atomic-summary laws and the conditional
+depth-two wrapper law. Rocq reports the checked theorems closed under the
+global context. Full RecordBody recognition/correctness remains in M6.
+
+Check off milestones only when their implementation and acceptance checks
+are complete.
+
+Composition invariant
+---------------------
+Each view accumulates last-present field updates without applying defaults;
+its surrounding option is an absorbing failure. Pair keeps these failures
+independent. The outer primitive/object summary has a distinct empty case,
+allows concatenation only between primitive summaries, and rejects adjacent
+nonempty values involving an object. Thus an observed inner object enters
+exactly once as a typed nested token; it cannot supply an outer separator or
+continue an outer key. The existing objects/parens carrier enforces the one
+inner level, and enclosed owns the outer braces. All primitive observations
+and view callbacks must be total, including unselected interpretations.
+The wrapper theorem assumes monoid laws for the two record bodies; the new
+update and atomic-value laws establish their new algebraic ingredients.
+Completing the RecordBody composition proof is explicitly retained in M6.
+
+Validation and compilation
+--------------------------
+The M1 refactoring passed 58 existing JSON/key/record/example C tests and
+26 existing JSON/example multicore tests. The nine new nested regression and
+example files pass on both backends. Rocq compiles json_nesting.v without
+admissions. Boundary tests use scalar loops and reuse operator calls: an
+initial arrays-of-summaries harness triggered a Futhark 0.29.1 multicore
+compiler failure, while the checked-in harness compiles successfully.
+
+Compilation remains expensive for the larger nested parsers, especially the
+multicore aggregation example (over ten minutes in the C compiler). This is
+functional validation, not a claim that the prototype meets our short-test
+compilation target or has competitive throughput. M6 must address compilation
+and representation costs before expanding the test matrix or benchmarking.

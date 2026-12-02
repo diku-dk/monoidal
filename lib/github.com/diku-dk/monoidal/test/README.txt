@@ -37,6 +37,12 @@ checks both grammars against an independent sequential scanner.
 json_shared_*: shared field parsers, defaults, duplicates, and schema collisions.
 json_succskip_*/json_skip_others_*: the distinct listed-key and unknown-key
 skipping policies. These share a fixture but retain separate compiler units.
+json_nested_*: shared inner views and depth-two object syntax, defaults,
+role-local failures, schema collisions, split consistency, and observed
+associativity/identity. json_nested_testing.fut uses scalar loops with reused
+operator calls to avoid a Futhark 0.29.1 multicore arrays-of-summaries compiler
+failure. These prototype parsers still compile substantially slower than the
+flat tests; reducing that cost is part of nesting milestone M6.
 json_key_matches_* and keys_*: quoted keys and abstract hash-key behaviour.
 record_*: additional schema sizes, numeric instances, and generic combinators.
 

@@ -1,0 +1,38 @@
+import "json_nested_testing"
+entry main (xs:[]u8) = result (Check.run xs)
+-- ==
+-- input { "{\"id\":5}" } output { true 5u64 7u64 false }
+-- input { "{\"a\":{\"x\":12}}" } output { true 0u64 12u64 false }
+-- input { "{\"b\":{\"x\":true}}" } output { true 0u64 7u64 true }
+-- input { "{\"b\":{\"x\":false},\"a\":{\"x\":12},\"id\":5}" } output { true 5u64 12u64 false }
+-- input { "{\"a\":{\"x\":1,\"x\":2},\"b\":{\"x\":true}}" } output { true 0u64 2u64 true }
+-- input { "{\"a\":{\"x\":1},\"a\":{\"x\":2}}" } output { true 0u64 2u64 false }
+-- input { "" } output { false 0u64 0u64 false }
+-- input { "{}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":true}}" } output { false 0u64 0u64 false }
+-- input { "{\"b\":{\"x\":1}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":bad,\"x\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":bad},\"a\":{\"x\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2},\"a\":{\"x\":bad}}" } output { false 0u64 0u64 false }
+-- input { "{\"id\":true}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":2}" } output { false 0u64 0u64 false }
+-- input { "{\"id\":{\"x\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"z\":{\"x\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"z\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":{\"x\":2}}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":[1,2]}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2},}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2,}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2,,\"x\":3}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2} \"id\":5}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}}x" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}{\"x\":3}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}3}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":3{\"x\":2}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2}:3}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2},,\"id\":5}" } output { false 0u64 0u64 false }
+-- input { "{{\"a\":{\"x\":2}}}" } output { false 0u64 0u64 false }
+-- input { "{\"a\":{\"x\":2},\"b\":{\"x\":bad}}" } output { false 0u64 0u64 false }

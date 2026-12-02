@@ -266,6 +266,54 @@ inside `delim_prod`, outside the field recursion. Chunk/enclosure summaries
 retain a fixed number of boundary copies, independent of field count.
 Each field still has its own key constant and matching comparison.
 
+### Depth-two objects with shared parsers
+
+`J.Nesting Shared` builds one outer object layout and several inner layouts.
+`Shared` is a total byte parser, or an explicit `M.dup`/`M.prod` bundle of
+parsers. Views select from `Shared.o`; adding a view adds record updates,
+not another copy of the primitive parser. Keys may have different meanings
+in different views. The parent field key selects the relevant inner result.
+
+The builder provides:
+
+- `N.View.Zero`, `N.View.Succ`, and `N.View.with_obs` for inner layouts.
+  Each field supplies a key, default, and `get : Shared.o -> opt v`.
+- `N.View.Skip` to discard an explicitly named primitive field without an
+  output slot or value validation, while preserving structural checks.
+- `N.Views.Single` and `N.Views.Pair` to collect independent interpretations.
+  Pair's `left` and `right` functions select results without numeric role IDs.
+- `N.Outer Inner`, whose `Zero`, `Scalar`, and `Nested` combinators construct
+  the outer layout. `Nested.get` selects from `Inner.v`.
+- `Outer.Make Fields` and its captured `with_obs` projection, with both a
+  complete record parser and a body parser.
+
+See [json_nested_ex.fut](lib/github.com/diku-dk/monoidal/json_nested_ex.fut)
+for Position and Measurement layouts sharing one number parser. It accepts:
+
+```json
+{"id":5,"position":{"x":12.5,"y":3},"measurement":{"value":8.1,"quality":2}}
+```
+
+[json_nested_query.fut](lib/github.com/diku-dk/monoidal/json_nested_query.fut)
+uses the generic monoidal filter, projection, sum, and chunk combinators to
+aggregate selected measurements from compact records separated by newlines.
+It requires at least one record and no trailing newline. This example does
+not parse a JSON array.
+
+Both object levels require nonempty records. Missing fields use their
+explicit defaults, duplicate fields keep the last valid value, and a malformed
+known field remains a failure even if followed by a valid duplicate. Unknown
+keys, extra object depth, arrays, string values, escapes, and whitespace are
+rejected, apart from the deliberately unvalidated primitive values of Skip.
+Primitive parsers and view callbacks must be total: an unused interpretation
+may fail via `#none`, but must not assert while parsing fragments.
+
+Object depth counts the outer object as level one. The existing one-level
+`J.array_records` wrapper cannot wrap this depth-two parser. Fixed-length
+arrays and key-valued strings are planned separately; no general JSON tree
+is constructed. The design and milestones are in
+[docs/nested-json.txt](docs/nested-json.txt).
+
 ## Test Usage
 
 Run the examples and all regression tests:
