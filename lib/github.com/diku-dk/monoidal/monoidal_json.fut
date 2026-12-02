@@ -869,7 +869,21 @@ module monoidal_json = {
         else #Scalar (Shared.obs x.0)
     }
     type k=Key.t type shared=Leaves.o
-    module View = ViewBuilder {type values=Leaves.o}
+    -- Keep these functors explicit: forwarding ViewBuilder as a whole loses
+    -- select definitions in Futhark 0.30.0 nightly's monomorphisation.
+    -- See compiler-repros/functor_forwarding.fut for the standalone regression.
+    module View = {
+      local module B=ViewBuilder {type values=Leaves.o}
+      module Zero=B.Zero
+      module Succ (F:{type v val key:Key.t val default:v val get:Leaves.o -> opt v})
+                  (R:object_view with k=Key.t with values=Leaves.o) = B.Succ F R
+      module Skip (F:{val key:Key.t})
+                  (R:object_view with k=Key.t with values=Leaves.o) = B.Skip F R
+      module SkipOthers (R:object_view with k=Key.t with values=Leaves.o)
+        (P:{val valid:Leaves.o -> bool}) = B.SkipOthers R P
+      module with_obs (R:object_view with k=Key.t with values=Leaves.o)
+        (F:{type o val obs:R.v -> o}) = B.with_obs R F
+    }
     module Views = {
       module Single (R:object_view with k=Key.t with values=Leaves.o) = ViewState R
       module Pair (A:object_views with k=Key.t with values=Leaves.o)
